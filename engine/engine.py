@@ -16,7 +16,7 @@ Sources (each one is optional; if one fails the rest still run):
   - Claude API          only if ANTHROPIC_API_KEY is set and no other source had a
                         fund's holdings; at most once a month per fund
 """
-import os, re, io, json, time, math, html, difflib, datetime as dt, email.utils
+import os, re, io, json, types, time, math, html, difflib, datetime as dt, email.utils
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -720,7 +720,7 @@ def map_holdings(items, U, name_idx, namemap):
 
 
 # ---------------------------------------------------------------- fund universe (for rebalancing ideas)
-AMFI_NAV = 'https://www.amfiindia.com/spages/NAVAll.txt'
+AMFI_NAV = ['https://portal.amfiindia.com/spages/NAVAll.txt', 'https://www.amfiindia.com/spages/NAVAll.txt']
 CATS = [(r'Large & Mid Cap', 'Large & Mid Cap'), (r'Large Cap Fund', 'Large Cap'), (r'Mid Cap Fund', 'Mid Cap'),
         (r'Small Cap Fund', 'Small Cap'), (r'Flexi Cap', 'Flexi Cap'), (r'Multi Cap', 'Multi Cap'),
         (r'Focused Fund', 'Focused'), (r'Value Fund|Contra Fund', 'Value / Contra'), (r'ELSS', 'ELSS (Tax Saver)'),
@@ -735,7 +735,24 @@ DEBTISH = re.compile(r'^(Debt|Arbitrage)')
 
 
 def amfi_universe():
-    r = get(AMFI_NAV, timeout=60)
+    best = None
+    for url in AMFI_NAV:
+        try:
+            txt = get(url, timeout=90).text
+        except Exception:
+            continue
+        dates = [pdate(x) for x in re.findall(r';(\d{2}-[A-Za-z]{3}-\d{4})\s*$', txt, re.M)[:4000]]
+        newest = max([d for d in dates if d] or [dt.date(2000, 1, 1)])
+        if best is None or newest > best[1]:
+            best = (txt, newest)
+        if (TODAY - newest).days <= 7:
+            break
+    if not best:
+        raise RuntimeError('AMFI NAV file not reachable')
+    text, newest = best
+    if (TODAY - newest).days > 14:
+        raise RuntimeError(f'AMFI NAV file is old ({newest})')
+    r = types.SimpleNamespace(text=text)
     cat = amc = None
     out = {}
     for line in r.text.splitlines():
@@ -763,7 +780,7 @@ def amfi_universe():
         if cat == 'Gold / Silver FoF' and not re.search(r'gold|silver', name, re.I):
             continue
         d = pdate(f[5])
-        if not d or (TODAY - d).days > 10:
+        if not d or (newest - d).days > 10:
             continue
         out[f[0].strip()] = {'n': re.sub(r'\s+', ' ', name), 'cat': cat, 'amc': (amc or '').replace(' Mutual Fund', ''),
                              'isin': f[1].strip() if f[1].strip().startswith('IN') else ''}
@@ -940,7 +957,7 @@ def fd_rates():
                 jsave(CACHE / 'fd_rates.json', d)
         except Exception as e:
             log('FD rate refresh failed:', type(e).__name__)
-    STATUS['fd rates'] = f"{len(cur.get('banks', []))} banks · {cur.get('asof', 'none')} · {cur.get('src', '')}"
+    STATUS['fd rates'] = f"{len(cur.get('banks', []))} banks · {cur.get('asof', 'none')}"
     return cur
 
 # ---------------------------------------------------------------- main
