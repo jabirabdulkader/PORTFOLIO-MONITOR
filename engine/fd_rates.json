@@ -1,0 +1,11 @@
+{
+  "asof": "2026-11-12",
+  "src": "Paisabazaar (Nov 2026) and SBI page (Oct 2026). Approximate: check the bank's website before investing.",
+  "banks": [
+    {"n": "SBI", "type": "Public", "y1": 6.25, "y2": 6.40, "y3": 6.30, "y5": 6.30, "best": 6.45, "bestTenor": "444 days", "sr": 0.50, "nre1": 6.25},
+    {"n": "HDFC Bank", "type": "Private", "y1": null, "y2": null, "y3": null, "y5": null, "best": 6.60, "bestTenor": "see bank", "sr": 0.50, "nre1": null},
+    {"n": "ICICI Bank", "type": "Private", "y1": null, "y2": null, "y3": null, "y5": null, "best": 6.60, "bestTenor": "see bank", "sr": 0.50, "nre1": null},
+    {"n": "Axis Bank", "type": "Private", "y1": null, "y2": null, "y3": null, "y5": null, "best": 6.60, "bestTenor": "see bank", "sr": 0.50, "nre1": null},
+    {"n": "Kotak Mahindra Bank", "type": "Private", "y1": null, "y2": null, "y3": null, "y5": null, "best": 6.80, "bestTenor": "see bank", "sr": 0.50, "nre1": null}
+  ]
+}

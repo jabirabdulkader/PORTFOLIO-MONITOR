@@ -718,6 +718,231 @@ def map_holdings(items, U, name_idx, namemap):
     return out
 
 
+
+# ---------------------------------------------------------------- fund universe (for rebalancing ideas)
+AMFI_NAV = 'https://www.amfiindia.com/spages/NAVAll.txt'
+CATS = [(r'Large & Mid Cap', 'Large & Mid Cap'), (r'Large Cap Fund', 'Large Cap'), (r'Mid Cap Fund', 'Mid Cap'),
+        (r'Small Cap Fund', 'Small Cap'), (r'Flexi Cap', 'Flexi Cap'), (r'Multi Cap', 'Multi Cap'),
+        (r'Focused Fund', 'Focused'), (r'Value Fund|Contra Fund', 'Value / Contra'), (r'ELSS', 'ELSS (Tax Saver)'),
+        (r'Dynamic Asset Allocation|Balanced Advantage', 'Hybrid - Balanced Advantage'),
+        (r'Aggressive Hybrid', 'Hybrid - Aggressive'), (r'Multi Asset', 'Hybrid - Multi Asset'),
+        (r'Arbitrage', 'Arbitrage'), (r'Liquid Fund', 'Debt - Liquid'), (r'Money Market', 'Debt - Money Market'),
+        (r'Short Duration', 'Debt - Short Duration'), (r'Corporate Bond', 'Debt - Corporate Bond'),
+        (r'Banking and PSU', 'Debt - Banking & PSU'), (r'Gilt Fund', 'Debt - Gilt'),
+        (r'Index Funds', 'Index Fund'), (r'FoF Domestic', 'Gold / Silver FoF')]
+INDEX_OK = re.compile(r'nifty 50 index|nifty50 index|nifty 100 index|nifty next 50|nifty 500 index|midcap 150|smallcap 250|sensex index|bse sensex', re.I)
+DEBTISH = re.compile(r'^(Debt|Arbitrage)')
+
+
+def amfi_universe():
+    r = get(AMFI_NAV, timeout=60)
+    cat = amc = None
+    out = {}
+    for line in r.text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if ';' not in line:
+            m = re.search(r'\((.*)\)', line)
+            if m and 'Scheme' in line:
+                raw = m.group(1)
+                cat = next((c for rx, c in CATS if re.search(rx, raw, re.I)), None)
+            else:
+                amc = line
+            continue
+        f = line.split(';')
+        if len(f) < 6 or not cat or not f[0].strip().isdigit():
+            continue
+        name = f[3].strip()
+        if not re.search(r'direct', name, re.I) or not re.search(r'growth', name, re.I):
+            continue
+        if re.search(r'idcw|dividend|bonus|segregat|unclaimed|institutional|fixed term|interval', name, re.I):
+            continue
+        if cat == 'Index Fund' and not INDEX_OK.search(name):
+            continue
+        if cat == 'Gold / Silver FoF' and not re.search(r'gold|silver', name, re.I):
+            continue
+        d = pdate(f[5])
+        if not d or (TODAY - d).days > 10:
+            continue
+        out[f[0].strip()] = {'n': re.sub(r'\s+', ' ', name), 'cat': cat, 'amc': (amc or '').replace(' Mutual Fund', ''),
+                             'isin': f[1].strip() if f[1].strip().startswith('IN') else ''}
+    return out
+
+
+def fund_metrics(s):
+    s = s[~s.index.duplicated()].sort_index()
+    last = s.index[-1]
+    age = (last - s.index[0]).days / 365.25
+
+    def ret(days):
+        a = s[s.index <= last - pd.Timedelta(days=days)]
+        if not len(a) or s.index[0] > last - pd.Timedelta(days=days - 7):
+            return None
+        r = float(s.iloc[-1]) / float(a.iloc[-1]) - 1
+        return (1 + r) ** (365 / days) - 1 if days > 365 else r
+
+    y3 = s[s.index >= last - pd.Timedelta(days=1095)]
+    lr = np.diff(np.log(y3.values)) if len(y3) > 60 else []
+    me = s.resample('ME').last().dropna()
+    roll = (me / me.shift(12) - 1).dropna().iloc[-36:]
+    return {'age': round(age, 1), 'r1': ret(365), 'r3': ret(1095), 'r5': ret(1826),
+            'vol': float(np.std(lr) * math.sqrt(252)) if len(lr) else None,
+            'mdd': float((y3 / y3.cummax() - 1).min()) if len(y3) > 60 else None,
+            'roll': {k.strftime('%Y-%m'): round(float(v), 4) for k, v in roll.items()}}
+
+
+def fund_universe(U, name_idx, namemap):
+    cache = jload(CACHE / 'fund_universe.json', {})
+    try:
+        uni = amfi_universe()
+        STATUS['fund universe'] = f'{len(uni)} funds'
+    except Exception as e:
+        STATUS['fund universe'] = f'AMFI list failed ({type(e).__name__})'
+        return {}, {}, {}
+    stale = [c for c in uni if c not in cache or NOW.timestamp() - cache[c].get('t', 0) > 6 * 86400]
+    log(f'fund universe: {len(uni)} funds, {len(stale)} to refresh')
+
+    def one(code):
+        try:
+            _, s = mf_series(code)
+            if len(s) < 60:
+                return code, None
+            return code, fund_metrics(s)
+        except Exception:
+            return code, None
+
+    with ThreadPoolExecutor(8) as ex:
+        for code, m in ex.map(one, stale):
+            if m:
+                cache[code] = {'t': NOW.timestamp(), 'm': m}
+            if not time_ok(0.8):
+                break
+    jsave(CACHE / 'fund_universe.json', {k: v for k, v in cache.items() if k in uni})
+
+    by = {}
+    for code, u in uni.items():
+        if code in cache:
+            by.setdefault(u['cat'], []).append(code)
+    fu, fr = {}, {}
+    for cat, codes in by.items():
+        M = {c: cache[c]['m'] for c in codes}
+        months = sorted({k for m in M.values() for k in m['roll']})
+        med = {k: float(np.median([m['roll'][k] for m in M.values() if k in m['roll']])) for k in months}
+        cons = {}
+        for c, m in M.items():
+            ks = [k for k in m['roll'] if k in med]
+            if len(ks) >= 12:
+                cons[c] = sum(m['roll'][k] >= med[k] for k in ks) / len(ks) * 100
+        ok = [c for c in codes if M[c]['age'] >= 3]
+        P = {k: prank({c: M[c].get(k) for c in ok}, higher) for k, higher in
+             (('r1', True), ('r3', True), ('r5', True), ('vol', False), ('mdd', True))}
+        W = ({'r1': .35, 'r3': .35, 'vol': .15, 'cons': .15} if DEBTISH.match(cat) or cat == 'Index Fund'
+             else {'r3': .25, 'r5': .15, 'r1': .10, 'cons': .25, 'mdd': .15, 'vol': .10})
+        scored = []
+        for c in ok:
+            parts = {k: P[k].get(c) for k in ('r1', 'r3', 'r5', 'vol', 'mdd')}
+            parts['cons'] = cons.get(c)
+            sc = wavg(parts, W)
+            if sc is not None:
+                scored.append((round(sc), c))
+        scored.sort(reverse=True)
+        n = len(scored)
+        for rank, (sc, c) in enumerate(scored, 1):
+            fr[c] = [cat, sc, rank, n]
+        top = []
+        for sc, c in scored[:6]:
+            m, u = M[c], uni[c]
+            row = {'c': c, 'n': u['n'], 'amc': u['amc'], 'sc': sc, 'age': m['age'],
+                   'r1': rnd(m['r1'] * 100 if m['r1'] is not None else None),
+                   'r3': rnd(m['r3'] * 100 if m['r3'] is not None else None),
+                   'r5': rnd(m['r5'] * 100 if m['r5'] is not None else None),
+                   'mdd': rnd(m['mdd'] * 100 if m['mdd'] is not None else None),
+                   'vol': rnd(m['vol'] * 100 if m['vol'] is not None else None), 'cons': rnd(cons.get(c), 0)}
+            top.append(row)
+        fu[cat] = {'n': n, 'medR1': rnd(np.median([M[c]['r1'] for c in ok if M[c]['r1'] is not None]) * 100) if ok else None,
+                   'medR3': rnd(np.median([M[c]['r3'] for c in ok if M[c]['r3'] is not None]) * 100) if ok else None,
+                   'top': top}
+
+    # expense ratio, AUM and holdings for the shortlisted funds (cached for a month)
+    meta = jload(CACHE / 'fund_meta.json', {})
+    hcache = jload(CACHE / 'mf_holdings.json', {})
+    for cat, blk in fu.items():
+        for i, row in enumerate(blk['top']):
+            c = row['c']
+            mt = meta.get(c)
+            if (not mt or NOW.timestamp() - mt.get('t', 0) > 30 * 86400) and uni[c]['isin'] and time_ok(0.9):
+                try:
+                    k = get('https://mf.captnemo.in/kuvera/' + uni[c]['isin'], tries=2).json()
+                    k = k[0] if isinstance(k, list) else k
+                    mt = {'t': NOW.timestamp(), 'er': fnum(k.get('expense_ratio')), 'aum': fnum(k.get('aum'))}
+                    meta[c] = mt
+                except Exception:
+                    pass
+            if mt:
+                row['er'], row['aum'] = mt.get('er'), mt.get('aum')
+            if i < 4 and not DEBTISH.match(cat) and cat != 'Gold / Silver FoF':
+                hc = hcache.get(c)
+                if (not hc or NOW.timestamp() - hc.get('t', 0) > 30 * 86400) and time_ok(0.9):
+                    items = groww_holdings(row['n'])
+                    if items:
+                        hc = {'t': NOW.timestamp(), 'src': 'Groww', 'items': items}
+                        hcache[c] = hc
+                if hc:
+                    row['h'] = [[i_[1] or i_[0], i_[4]] for i_ in map_holdings(hc['items'], U, name_idx, namemap)
+                                if i_[3] != 'Debt/Cash'][:30]
+    jsave(CACHE / 'fund_meta.json', meta)
+    jsave(CACHE / 'mf_holdings.json', hcache)
+    return fu, fr, {c: u['n'] for c, u in uni.items()}
+
+
+def peer_code(name, fr_codes, uni_names):
+    """Direct-growth twin of a fund the user holds (which may be a regular or IDCW plan)."""
+    base = re.split(r'\s*-\s*(?=direct|regular|idcw|dividend|growth|payout)', name, flags=re.I)[0]
+    base = re.sub(r'\b(direct|regular|plan|growth|option|idcw)\b', ' ', base.lower())
+    base = ' '.join(re.sub(r'[^a-z0-9]+', ' ', base).split())
+    for c, n in uni_names.items():
+        b = re.split(r'\s*-\s*(?=direct|regular|idcw|dividend|growth|payout)', n, flags=re.I)[0]
+        b = ' '.join(re.sub(r'[^a-z0-9]+', ' ', re.sub(r'\b(direct|regular|plan|growth|option|idcw)\b', ' ', b.lower())).split())
+        if b == base and c in fr_codes:
+            return c
+    return None
+
+
+# ---------------------------------------------------------------- FD rates
+def fd_rates():
+    seed = jload(ROOT / 'engine' / 'fd_rates.json', {})
+    cur = jload(CACHE / 'fd_rates.json', {}) or seed
+    if cur is not seed and seed.get('asof', '') > cur.get('asof', ''):
+        cur = seed
+    key = os.environ.get('ANTHROPIC_API_KEY')
+    age = (TODAY - (pdate(cur.get('asof')) or dt.date(2000, 1, 1))).days
+    if key and age > 25 and time_ok(0.9):
+        prompt = ('Find the current fixed deposit interest rates in India (deposits below Rs 3 crore, general public) for: '
+                  'SBI, Bank of Baroda, Canara Bank, Punjab National Bank, HDFC Bank, ICICI Bank, Axis Bank, Kotak Mahindra Bank, '
+                  'Federal Bank, IDFC First Bank, IndusInd Bank, Yes Bank, AU Small Finance Bank, Equitas Small Finance Bank, '
+                  'Ujjivan Small Finance Bank, Suryoday Small Finance Bank, Unity Small Finance Bank, and India Post time deposit. '
+                  'Use each bank\'s own website where possible. Reply with ONLY JSON: {"asof":"YYYY-MM-DD","banks":[{"n":"bank",'
+                  '"type":"Public|Private|Small finance|Post office","y1":rate,"y2":rate,"y3":rate,"y5":rate,'
+                  '"best":rate,"bestTenor":"e.g. 444 days","sr":extra_for_senior_citizens,"nre1":nre_rate_1_year_or_null,'
+                  '"src":"website checked"}]}. Rates in % per year; null when unknown.')
+        body = {'model': os.environ.get('AI_MODEL', 'claude-sonnet-5-5'), 'max_tokens': 6000,
+                'messages': [{'role': 'user', 'content': prompt}],
+                'tools': [{'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 12}]}
+        try:
+            r = requests.post('https://api.anthropic.com/v1/messages', json=body, timeout=300,
+                              headers={'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
+            txt = ''.join(b.get('text', '') for b in r.json().get('content', []) if b.get('type') == 'text')
+            d = json.loads(re.search(r'\{.*\}', txt, re.S).group(0))
+            if len(d.get('banks', [])) >= 6:
+                d['src'] = 'AI web search'
+                cur = d
+                jsave(CACHE / 'fd_rates.json', d)
+        except Exception as e:
+            log('FD rate refresh failed:', type(e).__name__)
+    STATUS['fd rates'] = f"{len(cur.get('banks', []))} banks · {cur.get('asof', 'none')} · {cur.get('src', '')}"
+    return cur
+
 # ---------------------------------------------------------------- main
 def main():
     watch_st, watch_mf = load_watch()
@@ -864,6 +1089,23 @@ def main():
     jsave(CACHE / 'namemap.json', namemap)
     STATUS['funds'] = f"{len(mfs)} of {len(watch_mf)} · holdings for {sum('hold' in v for v in mfs.values())}"
 
+    fu, fr = {}, {}
+    try:
+        fu, fr, allnames = fund_universe(U, name_idx, namemap)
+        jsave(CACHE / 'namemap.json', namemap)
+        for code, row in mfs.items():
+            pc = code if code in fr else peer_code(row['n'], fr, allnames)
+            if pc:
+                cat, sc, rank, n = fr[pc]
+                row['peer'] = {'c': pc, 'cat': cat, 'sc': sc, 'rank': rank, 'n': n}
+    except Exception as e:
+        log('fund universe failed:', type(e).__name__, e)
+    fd = {}
+    try:
+        fd = fd_rates()
+    except Exception as e:
+        log('fd rates failed:', type(e).__name__)
+
     ix = {}
     if nifty is not None:
         f = mom_features(nifty)
@@ -872,7 +1114,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 
