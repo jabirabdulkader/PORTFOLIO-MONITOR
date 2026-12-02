@@ -770,7 +770,11 @@ def amfi_universe():
         f = line.split(';')
         if len(f) < 6 or not cat or not f[0].strip().isdigit():
             continue
-        name = f[3].strip()
+        if len(f) >= 8:   # new AMFI format: Code;ISIN;ISIN;Name;Plan;Option;NAV;Date
+            name = f'{f[3].strip()} - {f[4].strip()} - {f[5].strip()}'
+            f = f[:4] + [f[6], f[7]]
+        else:             # old format: Code;ISIN;ISIN;Name;NAV;Date
+            name = f[3].strip()
         if not re.search(r'direct', name, re.I) or not re.search(r'growth', name, re.I):
             continue
         if re.search(r'idcw|dividend|bonus|segregat|unclaimed|institutional|fixed term|interval', name, re.I):
