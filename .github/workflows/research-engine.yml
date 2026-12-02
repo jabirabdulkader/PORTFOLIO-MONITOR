@@ -1,0 +1,47 @@
+name: Research engine
+
+on:
+  schedule:
+    - cron: '45 11 * * 1-5'
+    - cron: '30 2 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-engine
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+
+      - name: Install
+        run: pip install -r engine/requirements.txt
+
+      - name: Collect and analyse
+        env:
+          WATCH_JSON: ${{ secrets.WATCH_JSON }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FUND_BUDGET: ${{ github.event.schedule == '30 2 * * 6' && '520' || '160' }}
+        run: python engine/engine.py
+
+      - name: Save results
+        run: |
+          git config user.name "research-engine"
+          git config user.email "research-engine@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "Research data $(date -u +%F)"
+          git pull --rebase --autostash
+          git push
