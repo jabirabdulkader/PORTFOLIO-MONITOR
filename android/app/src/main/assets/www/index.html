@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="141">
+<meta name="app-build" content="142">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -2840,12 +2840,19 @@ const MOTION = () => S.motion !== false && !(window.matchMedia && matchMedia('(p
 @keyframes mvFwd{from{opacity:.4;transform:translateX(36px)}to{opacity:1;transform:none}}
 @keyframes mvBack{from{opacity:.4;transform:translateX(-36px)}to{opacity:1;transform:none}}
 @keyframes mvFade{from{opacity:0}to{opacity:1}}
-@keyframes mvPop{0%{transform:scale(.6) rotate(-90deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes mvPop{0%{transform:scale(.92);opacity:0}100%{transform:none;opacity:1}}
 @keyframes navPop{0%{transform:scale(1)}40%{transform:scale(1.25) translateY(-2px)}100%{transform:scale(1)}}
-body.mv-on button,body.mv-on .bt,body.mv-on .card[data-a],body.mv-on .li[data-a]{transition:transform .14s ease,background-color .2s,box-shadow .2s}
-body.mv-on button:active,body.mv-on .bt:active,body.mv-on .wcard:active,body.mv-on [data-a].card:active{transform:scale(.965)}
-body.mv-on .nav button.on svg{animation:navPop .38s ease}
-body.mv-on .mv-pop{animation:mvPop .7s cubic-bezier(.2,.8,.2,1) both;transform-origin:50% 50%}
+body.mv-on .bt,body.mv-on [data-a].card{transition:opacity .15s}
+body.mv-on .bt:active,body.mv-on [data-a].card:active{opacity:.8}
+body.mv-on .mv-pop{animation:mvPop .55s ease-out both;transform-origin:50% 50%}
+.hero .big,.bt span,header.top span{font-variant-numeric:tabular-nums}
+.nav{view-transition-name:tabbar}.fab{view-transition-name:fab}
+::view-transition-group(tabbar),::view-transition-group(fab){animation:none}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.24s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+html[data-nav=fwd]::view-transition-old(root){animation-name:vtOutL}html[data-nav=fwd]::view-transition-new(root){animation-name:vtInR}
+html[data-nav=back]::view-transition-old(root){animation-name:vtOutR}html[data-nav=back]::view-transition-new(root){animation-name:vtInL}
+@keyframes vtOutL{to{opacity:0;transform:translateX(-6%)}}@keyframes vtInR{from{opacity:0;transform:translateX(8%)}}
+@keyframes vtOutR{to{opacity:0;transform:translateX(6%)}}@keyframes vtInL{from{opacity:0;transform:translateX(-8%)}}
 .ptr{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-60px);background:var(--card);color:var(--ink);border-radius:20px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18);z-index:20;transition:transform .2s}
 .mrep{background:#fff;color:#111827;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px}
 .mrep h3{margin:0;font-size:15px}.mrep table{width:100%;border-collapse:collapse;font-size:12px}.mrep th,.mrep td{padding:6px 4px;border-bottom:1px solid #E5E7EB;text-align:right}.mrep th:first-child,.mrep td:first-child{text-align:left}
@@ -2857,45 +2864,34 @@ body.mv-on .mv-pop{animation:mvPop .7s cubic-bezier(.2,.8,.2,1) both;transform-o
 
 /* ---- page transitions, count-up numbers, chart draw-in, bar growth ---- */
 let NAVDIR = 'enter', PREV = {view: null, p: null}, COUNT_PREV = {}, WC_PREV = null;
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; const a = el.dataset.a; if (a === 'tab') NAVDIR = 'tab'; else if (a === 'go' || a === 'idea') NAVDIR = 'fwd'; else if (a === 'back') NAVDIR = 'back'; }, true);
-const _back14 = back; back = function () { NAVDIR = 'back'; _back14(); };
 const _render14 = render;
-let SNAP = null;
-function takeSnap() {
-  // copy of the current screen (without the tab bar) laid over the page while the new one comes in
-  const app = $('#app'); if (!app || !app.firstChild) return null;
-  const ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;inset:0;overflow:hidden;z-index:3;pointer-events:none;background:var(--bg);will-change:opacity,transform';
-  const c = app.cloneNode(true); c.removeAttribute('id'); c.classList.remove('mv-enter', 'mv-fwd', 'mv-back', 'mv-tab');
-  c.querySelectorAll('.nav, .fab, .toast, [style*="position:fixed"]').forEach(n => n.remove());
-  c.style.cssText = 'position:absolute;left:0;right:0;top:' + (-window.scrollY) + 'px';
-  ov.appendChild(c); return ov;
-}
 render = function () {
   const changed = V.view !== PREV.view || V.p !== PREV.p;
-  const anim = MOTION() && changed && PREV.view !== null;
   const wc = SKIN() === 'wallet' && V.view === 'home' ? [...document.querySelectorAll('.wcard')].reduce((m, el) => (m[el.dataset.v] = el.offsetTop, m), {}) : null;
-  if (SNAP) { SNAP.remove(); SNAP = null; }
-  const snap = anim ? takeSnap() : null;
   _render14();
   try { homeLayoutApply(); } catch (e) { }
   document.body.classList.toggle('mv-on', MOTION());
-  if (MOTION()) {
-    const app = $('#app');
-    if (changed) {
-      const dir = NAVDIR === 'back' ? -1 : NAVDIR === 'fwd' ? 1 : 0;
-      const parts = [...app.children].filter(n => !n.classList.contains('nav') && !n.classList.contains('fab'));
-      if (snap) {
-        document.body.appendChild(snap); SNAP = snap;
-        const ease = 'cubic-bezier(.2,.8,.2,1)', dur = dir ? 300 : 200;
-        snap.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: dir ? `translateX(${-dir * 18}%)` : 'scale(.99)'}], {duration: dur, easing: ease, fill: 'forwards'}).onfinish = () => { snap.remove(); if (SNAP === snap) SNAP = null; };
-        for (const n of parts) n.animate([{opacity: dir ? 1 : 0.4, transform: dir ? `translateX(${dir * 28}%)` : 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: dur, easing: ease});
-      }
-      motionAfter(app);
-    } else if (wc) flipCards(wc);
-  }
-  NAVDIR = 'enter'; PREV = {view: V.view, p: V.p};
+  if (MOTION()) { if (changed) motionAfter($('#app')); else if (wc) flipCards(wc); }
+  PREV = {view: V.view, p: V.p};
 };
+/* Smooth screen changes: the browser takes a picture of the old screen and blends it into the new one
+   on the graphics chip (View Transitions). Phones without it simply switch instantly, never blank. */
+let VT_BUSY = false;
+function vt(dir, fn) {
+  if (!MOTION() || !document.startViewTransition || VT_BUSY) { fn(); return; }
+  document.documentElement.dataset.nav = dir; VT_BUSY = true;
+  try {
+    const tr = document.startViewTransition(() => { fn(); });
+    tr.finished.finally(() => { VT_BUSY = false; delete document.documentElement.dataset.nav; });
+  } catch (e) { VT_BUSY = false; fn(); }
+}
+const _go14 = go; go = function (v, p) { vt('fwd', () => _go14(v, p)); };
+const _back14 = back; back = function () { vt('back', () => _back14()); };
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="tab"]'); if (!el) return;
+  e.stopImmediatePropagation(); const v = el.dataset.v; if (V.view === v && !V.stack.length) { window.scrollTo({top: 0, behavior: 'smooth'}); return; }
+  vt('tab', () => { V.stack = []; V.view = v; V.p = null; V.ui = {}; render(); window.scrollTo(0, 0); });
+}, true);
 function flipCards(prev) {
   for (const el of document.querySelectorAll('.wcard')) {
     const to = el.offsetTop, from = prev[el.dataset.v]; if (from == null || from === to) continue;
@@ -2947,7 +2943,7 @@ function motionAfter(app) {
   }, {passive: true});
   document.addEventListener('touchend', e => {
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, fast = Date.now() - st < 600;
-    if (mode === 'edge' && dx > 80 && Math.abs(dy) < 70) { NAVDIR = 'back'; window.nativeBack(); }
+    if (mode === 'edge' && dx > 80 && Math.abs(dy) < 70) { window.nativeBack(); }
     else if (mode === 'wallet' && fast && Math.abs(dx) > 50 && Math.abs(dy) < 60) {
       const n = document.querySelectorAll('.wcard').length; if (n > 1) { const cur = +(V.ui.wc || 0); V.ui.wc = String((cur + (dx < 0 ? 1 : n - 1)) % n); render(); }
     } else if (mode === 'pull') {
