@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="142">
+<meta name="app-build" content="144">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -458,7 +458,8 @@ function addDividends(h, divs) {
 
 /* ---------- theme ---------- */
 function isDark() { const t = S.theme || 'auto'; return t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
-function applyTheme() {
+function syncBg() { try { const c = getComputedStyle(document.body).getPropertyValue('--bg').trim(); if (c) { document.documentElement.style.setProperty('--appbg', c); let m = document.querySelector('meta[name=theme-color]'); if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); } m.content = c; } } catch (e) { } }
+function applyTheme() { setTimeout(syncBg, 0);
   const d = isDark(); document.body.classList.toggle('dark', d);
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = d ? '#0D1015' : '#F4F6F8';
   if (NATIVE && window.Android.setTheme) { try { window.Android.setTheme(d); } catch (e) { } }
@@ -2848,11 +2849,20 @@ body.mv-on .mv-pop{animation:mvPop .55s ease-out both;transform-origin:50% 50%}
 .hero .big,.bt span,header.top span{font-variant-numeric:tabular-nums}
 .nav{view-transition-name:tabbar}.fab{view-transition-name:fab}
 ::view-transition-group(tabbar),::view-transition-group(fab){animation:none}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.24s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
-html[data-nav=fwd]::view-transition-old(root){animation-name:vtOutL}html[data-nav=fwd]::view-transition-new(root){animation-name:vtInR}
-html[data-nav=back]::view-transition-old(root){animation-name:vtOutR}html[data-nav=back]::view-transition-new(root){animation-name:vtInL}
-@keyframes vtOutL{to{opacity:0;transform:translateX(-6%)}}@keyframes vtInR{from{opacity:0;transform:translateX(8%)}}
-@keyframes vtOutR{to{opacity:0;transform:translateX(6%)}}@keyframes vtInL{from{opacity:0;transform:translateX(-8%)}}
+html{background:var(--appbg,#F4F6F8)}
+::view-transition{background:var(--appbg,#F4F6F8)}
+::view-transition-image-pair(root){isolation:auto}
+::view-transition-old(root){animation:none;opacity:1;mix-blend-mode:normal}
+::view-transition-new(root){animation:vtIn .2s ease-out both;mix-blend-mode:normal}
+html[data-nav=fwd]::view-transition-new(root){animation:vtFromRight .32s cubic-bezier(.22,.9,.25,1) both;box-shadow:-10px 0 24px rgba(0,0,0,.18)}
+html[data-nav=fwd]::view-transition-old(root){animation:vtPushL .32s cubic-bezier(.22,.9,.25,1) both}
+html[data-nav=back]::view-transition-old(root){z-index:2;animation:vtToRight .28s cubic-bezier(.4,0,.6,1) both;box-shadow:-10px 0 24px rgba(0,0,0,.18)}
+html[data-nav=back]::view-transition-new(root){z-index:1;animation:vtPullR .28s cubic-bezier(.4,0,.6,1) both}
+@keyframes vtIn{from{opacity:0}}
+@keyframes vtFromRight{from{transform:translateX(100%)}to{transform:none}}
+@keyframes vtPushL{to{transform:translateX(-30%)}}
+@keyframes vtToRight{from{transform:none}to{transform:translateX(100%)}}
+@keyframes vtPullR{from{transform:translateX(-30%)}to{transform:none}}
 .ptr{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-60px);background:var(--card);color:var(--ink);border-radius:20px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18);z-index:20;transition:transform .2s}
 .mrep{background:#fff;color:#111827;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px}
 .mrep h3{margin:0;font-size:15px}.mrep table{width:100%;border-collapse:collapse;font-size:12px}.mrep th,.mrep td{padding:6px 4px;border-bottom:1px solid #E5E7EB;text-align:right}.mrep th:first-child,.mrep td:first-child{text-align:left}
@@ -2873,6 +2883,7 @@ render = function () {
   document.body.classList.toggle('mv-on', MOTION());
   if (MOTION()) { if (changed) motionAfter($('#app')); else if (wc) flipCards(wc); }
   PREV = {view: V.view, p: V.p};
+  syncBg();
 };
 /* Smooth screen changes: the browser takes a picture of the old screen and blends it into the new one
    on the graphics chip (View Transitions). Phones without it simply switch instantly, never blank. */
