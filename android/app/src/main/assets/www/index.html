@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="131">
+<meta name="app-build" content="140">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -1388,7 +1388,7 @@ function vReports() {
     body = yearEndBody(A);
   }
   return header('Reports', '', `<div class="noprint" style="display:flex;gap:6px"><button class="btn sm sec" style="height:36px;padding:0 12px;font-size:13px" data-a="ui" data-k="exp" data-v="${V.ui.exp ? '' : '1'}">Export</button></div>`) + `<div class="wrap">
-  ${V.ui.exp ? `<section class="card noprint" style="display:flex;flex-direction:column;gap:10px"><h2>Export</h2><div class="note">Excel files (CSV) open in Excel and Google Sheets. PDF prints the report on screen.</div><div class="chips">${[['holdings', 'Holdings'], ['txns', 'Transactions'], ['income', 'Income'], ['tax', 'Capital gains']].map(x => `<button class="chip" data-a="expCsv" data-v="${x[0]}">${ic('swap', 'currentColor', 14)} ${x[1]} (Excel)</button>`).join('')}<button class="chip on" data-a="expPdf">This report as PDF</button></div></section>` : ''}
+  ${V.ui.exp ? `<section class="card noprint" style="display:flex;flex-direction:column;gap:10px"><h2>Export</h2><div class="note">Excel files (CSV) open in Excel and Google Sheets. PDF prints the report on screen.</div><div class="chips">${[['holdings', 'Holdings'], ['txns', 'Transactions'], ['income', 'Income'], ['tax', 'Capital gains']].map(x => `<button class="chip" data-a="expCsv" data-v="${x[0]}">${ic('swap', 'currentColor', 14)} ${x[1]} (Excel)</button>`).join('')}<button class="chip on" data-a="expPdf">This report as PDF</button><button class="chip" data-a="go" data-v="mrep">Monthly report (PDF)</button></div></section>` : ''}
   ${reportsSeg(t)}${body}</div>` + navBar('reports');
 }
 function yearRows(A) {
@@ -1607,7 +1607,7 @@ function vMore() {
   ${updBanner()}
   ${skinPicker()}
   <section class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row2"><h2>Appearance</h2><span class="sub" style="font-size:12px">${isDark() ? 'Dark' : 'Light'} now</span></div><div class="seg" style="grid-template-columns:repeat(3,1fr)">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(x => `<button data-a="theme" data-v="${x[0]}" class="${(S.theme || 'auto') === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div><div class="note">Auto follows your phone's dark mode.</div></section>
-  <section class="card tight">${item('loans', 'car', 'var(--bluebg)', '#1E3A8A', 'Loans', LC.length ? LC.length + (LC.length === 1 ? ' loan · ' : ' loans · ') + inr(lbal) + ' outstanding' : 'Home, vehicle, personal and more')}${item('income', 'coin', 'var(--pri2)', '#0B5D4F', 'Income &amp; realised P&amp;L', 'Dividends, interest, rent, booked profit')}${item('plan', 'chart', 'var(--pri2)', 'var(--pri)', 'Planning', 'SIP reminders, goals, rebalancing, price alerts')}${item('advisor', 'compass', 'var(--pri2)', 'var(--pri)', 'Rebalance advisor', 'Which funds, stocks and FDs to add')}${item('xray', 'layers', 'var(--pri2)', 'var(--pri)', 'Portfolio X-ray &amp; risk check', 'What you really own, overlap, sectors, scores')}${item('events', 'cal', 'var(--bluebg)', '#1E3A8A', 'Events calendar', 'Results, dividends, bonus, SIPs, EMIs')}${item('notif', 'bell', 'var(--warnbg)', 'var(--warn)', 'Notifications &amp; updates', HAS('setAlerts') ? (HAS('notifyEnabled') && window.Android.notifyEnabled() ? 'On' : 'Allow notifications') + ' · build ' + (HAS('appBuild') ? window.Android.appBuild() : '') : 'Needs the new APK')}${item('engine', 'radar', '#EFE9FB', '#4B3BB5', 'Research engine', ENG ? 'Data from ' + fd(ENG.day) : 'Not connected')}${item('settings', 'target', 'var(--warnbg)', 'var(--warn)', 'Asset classes &amp; targets', S.classes.length + ' classes · band ±' + S.band + '%')}</section>
+  <section class="card tight">${item('loans', 'car', 'var(--bluebg)', '#1E3A8A', 'Loans', LC.length ? LC.length + (LC.length === 1 ? ' loan · ' : ' loans · ') + inr(lbal) + ' outstanding' : 'Home, vehicle, personal and more')}${item('income', 'coin', 'var(--pri2)', '#0B5D4F', 'Income &amp; realised P&amp;L', 'Dividends, interest, rent, booked profit')}${item('plan', 'chart', 'var(--pri2)', 'var(--pri)', 'Planning', 'SIP reminders, goals, rebalancing, price alerts')}${item('cas', 'upload', 'var(--bluebg)', '#1E3A8A', 'Import statement (CAS)', S.casAt ? 'Last import ' + fd(iso(new Date(S.casAt))) : 'Add all fund transactions from your CAMS/KFintech PDF')}${item('mrep', 'file', 'var(--pri2)', 'var(--pri)', 'Monthly report', 'One-page summary you can save as PDF')}${item('homeEdit', 'grid', '#EFE9FB', '#4B3BB5', 'Customise Home', 'Show, hide and reorder sections')}${item('advisor', 'compass', 'var(--pri2)', 'var(--pri)', 'Rebalance advisor', 'Which funds, stocks and FDs to add')}${item('xray', 'layers', 'var(--pri2)', 'var(--pri)', 'Portfolio X-ray &amp; risk check', 'What you really own, overlap, sectors, scores')}${item('events', 'cal', 'var(--bluebg)', '#1E3A8A', 'Events calendar', 'Results, dividends, bonus, SIPs, EMIs')}${item('notif', 'bell', 'var(--warnbg)', 'var(--warn)', 'Notifications &amp; updates', HAS('setAlerts') ? (HAS('notifyEnabled') && window.Android.notifyEnabled() ? 'On' : 'Allow notifications') + ' · build ' + (HAS('appBuild') ? window.Android.appBuild() : '') : 'Needs the new APK')}${item('engine', 'radar', '#EFE9FB', '#4B3BB5', 'Research engine', ENG ? 'Data from ' + fd(ENG.day) : 'Not connected')}${item('settings', 'target', 'var(--warnbg)', 'var(--warn)', 'Asset classes &amp; targets', S.classes.length + ' classes · band ±' + S.band + '%')}</section>
   ${NATIVE ? `<section class="card" style="display:flex;flex-direction:column;gap:12px;${S.driveName && !S.driveErr ? '' : 'border:2px solid var(--pri)'}"><div style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:12px;background:var(--pri2);display:flex;align-items:center;justify-content:center">${ic('check', '#0B5D4F', 22)}</span><div style="flex:1"><h2>Google Drive auto backup</h2><div class="sub" style="font-size:12px">${S.driveName ? (S.driveErr ? '<span class="loss">' + esc(S.driveErr) + '</span>' : 'On · ' + esc(S.driveName) + (S.driveAt ? ' · saved ' + fdt(S.driveAt) : '')) : 'Off'}</div></div></div>
    ${S.driveName ? `<div class="note">Saves one backup per day to this file in your Google Drive and keeps the last 7 days. The oldest day is replaced automatically. Today's copy updates by itself as you make changes.</div>${(S.driveDays || []).length ? `<div class="chips">${S.driveDays.map(d => `<span class="pill p-ok">${fdShort(d)}</span>`).join('')}</div><div class="sub" style="font-size:12px">${S.driveDays.length} of 7 days kept</div>` : ''}<div class="grid2"><button class="btn sec" data-a="drvNow">Save now</button><button class="btn sec" data-a="drvLink">Change file</button></div><button class="btn sm danger" style="height:36px;align-self:flex-start" data-a="drvOff">Turn off</button>`
    : `<div class="note">One-time setup: tap below, choose <b>Drive</b> in the menu, pick a folder (e.g. My Drive) and tap <b>Save</b>. After that the app saves a daily backup there and keeps the last 7 days.</div><button class="btn" data-a="drvLink">Set up Google Drive backup</button>`}</section>` : ''}
@@ -2757,7 +2757,7 @@ function topClasses(A, n) {
   if (c.length <= n) return c;
   const rest = c.slice(n - 1); return c.slice(0, n - 1).concat([{name: 'Other', val: rest.reduce((s, x) => s + x.val, 0), inv: rest.reduce((s, x) => s + x.inv, 0), n: rest.reduce((s, x) => s + x.n, 0)}]);
 }
-function donut(parts, size, track) {
+function skinDonut(parts, size, track) {
   let off = 25; const segs = parts.map(p => { const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${p.c}" stroke-width="6" stroke-dasharray="${p.v.toFixed(2)} ${(100 - p.v).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`; off = (off - p.v + 100) % 100; return s; }).join('');
   return `<svg width="${size}" height="${size}" viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="15.9" fill="none" stroke="${track}" stroke-width="6"/>${segs}</svg>`;
 }
@@ -2776,7 +2776,7 @@ function skinTop(A) {
      ${gs && gs.V && gs.V.length > 2 ? `<svg width="100%" height="46" viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true"><path d="${sparkPath(gs.V, 320, 46)}" fill="none" stroke="#062A23" stroke-width="2.5" stroke-linecap="round"/></svg>` : ''}</div>
     <button class="bt" data-a="go" data-v="xray" style="background:#F2B544;color:#2B1C00;min-height:118px"><span class="k">RISK CHECK</span><span style="font-size:28px;font-weight:800">${R.length}</span><span style="font-size:12.5px;line-height:1.35;font-weight:600">${R.length ? esc(R[0].t) : 'No big risks'}</span></button>
     <button class="bt" data-a="go" data-v="xray" style="background:#8B7CF6;color:#14093D;min-height:118px"><span class="k">SCORES</span><span style="display:flex;gap:8px;align-items:baseline"><b style="font-size:28px">${sc.f != null ? sc.f : '–'}</b><span style="font-size:12px;font-weight:700">quality</span></span><span style="display:flex;gap:8px;align-items:baseline"><b style="font-size:20px">${sc.m != null ? sc.m : '–'}</b><span style="font-size:12px;font-weight:700">momentum</span></span></button>
-    <button class="bt" data-a="tab" data-v="holdings" style="grid-column:span 2;background:var(--card);color:var(--ink);flex-direction:row;align-items:center;gap:12px">${donut(parts, 84, '#2B3758')}<span style="flex:1;display:grid;grid-template-columns:1fr;gap:7px;font-size:13px">${parts.map(p => `<span style="display:flex;gap:6px;align-items:center;min-width:0"><span style="width:8px;height:8px;border-radius:3px;background:${p.c};flex-shrink:0"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.n)}</span><b>${p.v.toFixed(0)}%</b></span>`).join('')}</span></button>
+    <button class="bt" data-a="tab" data-v="holdings" style="grid-column:span 2;background:var(--card);color:var(--ink);flex-direction:row;align-items:center;gap:12px">${skinDonut(parts, 84, '#2B3758')}<span style="flex:1;display:grid;grid-template-columns:1fr;gap:7px;font-size:13px">${parts.map(p => `<span style="display:flex;gap:6px;align-items:center;min-width:0"><span style="width:8px;height:8px;border-radius:3px;background:${p.c};flex-shrink:0"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.n)}</span><b>${p.v.toFixed(0)}%</b></span>`).join('')}</span></button>
     <button class="bt" data-a="go" data-v="events" style="background:#F27A6B;color:#3A0D06"><span class="k">NEXT 7 DAYS</span>${ev.length ? `<span style="font-size:14px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ev[0].type)} · ${esc(ev[0].title)}</span><span style="font-size:12.5px;font-weight:600">${ev[0].od ? 'Overdue' : dayLabel(ev[0].d)}${ev.length > 1 ? ' · +' + (ev.length - 1) + ' more' : ''}</span>` : '<span style="font-size:14px;font-weight:800">Nothing due</span>'}</button>
     <button class="bt" ${mv ? `data-a="go" data-v="holding" data-p="${mv.x.h.id}"` : ''} style="background:var(--card);color:var(--ink)"><span class="k" style="color:var(--mute)">TOP MOVER</span>${mv ? `<span style="font-size:14px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(mv.x.h.short || mv.x.h.name)}</span><span style="font-size:13px;font-weight:800;color:${mv.c.p >= 0 ? 'var(--gain)' : 'var(--loss)'}">${mv.c.p >= 0 ? '▲' : '▼'} ${Math.abs(mv.c.p).toFixed(1)}%</span>` : '<span style="font-size:13px">Prices update during market hours</span>'}</button>
     </div>`;
@@ -2822,8 +2822,350 @@ document.addEventListener('click', e => {
 function skinPicker() {
   const o = [['classic', 'Classic', 'linear-gradient(145deg,#0B5D4F,#14896F)', '#F4F6F8'], ['bento', 'Bento', 'linear-gradient(135deg,#2DD4A7 0 33%,#F2B544 33% 66%,#8B7CF6 66%)', '#0E1526'], ['wallet', 'Wallet', 'linear-gradient(135deg,#10B981,#065F46)', '#EEF0F3']];
   return `<section class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row2"><h2>App style</h2><span class="sub" style="font-size:12px">${SKIN() === 'bento' ? 'Always dark' : 'Uses the theme below'}</span></div>
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${o.map(x => `<button data-a="skin" data-v="${x[0]}" aria-pressed="${SKIN() === x[0]}" style="border:2px solid ${SKIN() === x[0] ? 'var(--pri)' : 'var(--line)'};background:var(--card);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:stretch;cursor:pointer;color:var(--ink)"><span style="height:64px;border-radius:10px;background:${x[3]};padding:8px;display:flex;flex-direction:column;gap:5px;box-sizing:border-box"><span style="height:22px;border-radius:6px;background:${x[2]}"></span><span style="display:flex;gap:4px;flex:1"><span style="flex:1;border-radius:5px;background:${x[0] === 'bento' ? '#F27A6B' : x[0] === 'wallet' ? '#EC4899' : '#fff'}"></span><span style="flex:1;border-radius:5px;background:${x[0] === 'bento' ? '#1A2440' : x[0] === 'wallet' ? '#3B82F6' : '#fff'}"></span></span></span><b style="font-size:13px">${x[1]}</b></button>`).join('')}</div></section>`;
+  <div class="row2" style="font-size:14px"><span>Animations</span><button class="chip ${S.motion !== false ? 'on' : ''}" data-a="motion" style="height:34px;min-width:58px">${S.motion !== false ? 'On' : 'Off'}</button></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${o.map(x => `<button data-a="skin" data-v="${x[0]}" aria-pressed="${SKIN() === x[0]}" style="border:2px solid ${SKIN() === x[0] ? 'var(--pri)' : 'var(--line)'};background:var(--card);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:stretch;cursor:pointer;color:var(--ink)"><span style="height:64px;border-radius:10px;background:${x[3]};padding:8px;display:flex;flex-direction:column;gap:5px;box-sizing:border-box"><span style="height:22px;border-radius:6px;background:${x[2]}"></span><span style="display:flex;gap:4px;flex:1"><span style="flex:1;border-radius:5px;background:${x[0] === 'bento' ? '#F27A6B' : x[0] === 'wallet' ? '#EC4899' : '#fff'}"></span><span style="flex:1;border-radius:5px;background:${x[0] === 'bento' ? '#1A2440' : x[0] === 'wallet' ? '#3B82F6' : '#fff'}"></span></span></span><b style="font-size:13px">${x[1]}</b></button>`).join('')}</div></section>`;
 }
+
+/* ================= v1.4 · motion, gestures, customisable Home, statement import, monthly report ================= */
+Object.assign(ICON, {
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
+});
+const MOTION = () => S.motion !== false && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+(function () {
+  const st = document.createElement('style');
+  st.textContent = `
+#app>.wrap>*{animation:none}
+#app.mv-enter>.wrap>*{animation:mvIn .42s cubic-bezier(.2,.8,.2,1) both}
+#app.mv-enter>.wrap>*:nth-child(2){animation-delay:.04s}#app.mv-enter>.wrap>*:nth-child(3){animation-delay:.08s}#app.mv-enter>.wrap>*:nth-child(4){animation-delay:.12s}#app.mv-enter>.wrap>*:nth-child(5){animation-delay:.16s}#app.mv-enter>.wrap>*:nth-child(6){animation-delay:.2s}#app.mv-enter>.wrap>*:nth-child(n+7){animation-delay:.24s}
+#app.mv-fwd{animation:mvFwd .3s cubic-bezier(.2,.8,.2,1) both}
+#app.mv-back{animation:mvBack .3s cubic-bezier(.2,.8,.2,1) both}
+#app.mv-tab{animation:mvFade .25s ease both}
+@keyframes mvIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes mvFwd{from{opacity:.4;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes mvBack{from{opacity:.4;transform:translateX(-36px)}to{opacity:1;transform:none}}
+@keyframes mvFade{from{opacity:0}to{opacity:1}}
+@keyframes mvPop{0%{transform:scale(.6) rotate(-90deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes navPop{0%{transform:scale(1)}40%{transform:scale(1.25) translateY(-2px)}100%{transform:scale(1)}}
+body.mv-on button,body.mv-on .bt,body.mv-on .card[data-a],body.mv-on .li[data-a]{transition:transform .14s ease,background-color .2s,box-shadow .2s}
+body.mv-on button:active,body.mv-on .bt:active,body.mv-on .wcard:active,body.mv-on [data-a].card:active{transform:scale(.965)}
+body.mv-on .nav button.on svg{animation:navPop .38s ease}
+body.mv-on .mv-pop{animation:mvPop .7s cubic-bezier(.2,.8,.2,1) both;transform-origin:50% 50%}
+.ptr{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-60px);background:var(--card);color:var(--ink);border-radius:20px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18);z-index:20;transition:transform .2s}
+.mrep{background:#fff;color:#111827;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.mrep h3{margin:0;font-size:15px}.mrep table{width:100%;border-collapse:collapse;font-size:12px}.mrep th,.mrep td{padding:6px 4px;border-bottom:1px solid #E5E7EB;text-align:right}.mrep th:first-child,.mrep td:first-child{text-align:left}
+.mrep .kb{border:1px solid #E5E7EB;border-radius:12px;padding:10px}.mrep .kb .k{font-size:11px;color:#5B6472;font-weight:600}.mrep .kb .v{font-size:17px;font-weight:700;margin-top:2px}
+@media print{body{background:#fff!important}.mrep{border-radius:0;padding:0}#app{padding-bottom:0!important}header.top,.noprint{display:none!important}}
+`;
+  document.head.appendChild(st);
+})();
+
+/* ---- page transitions, count-up numbers, chart draw-in, bar growth ---- */
+let NAVDIR = 'enter', PREV = {view: null, p: null}, COUNT_PREV = {}, WC_PREV = null;
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; const a = el.dataset.a; if (a === 'tab') NAVDIR = 'tab'; else if (a === 'go' || a === 'idea') NAVDIR = 'fwd'; else if (a === 'back') NAVDIR = 'back'; }, true);
+const _back14 = back; back = function () { NAVDIR = 'back'; _back14(); };
+const _render14 = render;
+render = function () {
+  const changed = V.view !== PREV.view || V.p !== PREV.p;
+  const wc = SKIN() === 'wallet' && V.view === 'home' ? [...document.querySelectorAll('.wcard')].reduce((m, el) => (m[el.dataset.v] = el.offsetTop, m), {}) : null;
+  _render14();
+  try { homeLayoutApply(); } catch (e) { }
+  document.body.classList.toggle('mv-on', MOTION());
+  if (MOTION()) {
+    const app = $('#app');
+    if (changed) {
+      app.classList.remove('mv-fwd', 'mv-back', 'mv-tab', 'mv-enter'); void app.offsetWidth;
+      if (NAVDIR === 'fwd' || NAVDIR === 'back' || NAVDIR === 'tab') app.classList.add('mv-' + NAVDIR);
+      app.classList.add('mv-enter');
+      setTimeout(() => app.classList.remove('mv-fwd', 'mv-back', 'mv-tab', 'mv-enter'), 900);
+      motionAfter(app);
+    } else if (wc) flipCards(wc);
+  }
+  NAVDIR = 'enter'; PREV = {view: V.view, p: V.p};
+};
+function flipCards(prev) {
+  for (const el of document.querySelectorAll('.wcard')) {
+    const to = el.offsetTop, from = prev[el.dataset.v]; if (from == null || from === to) continue;
+    el.style.transition = 'none'; el.style.transform = `translateY(${from - to}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'transform .38s cubic-bezier(.2,.8,.2,1)'; el.style.transform = ''; }));
+  }
+}
+function parseMoney(s) { const m = String(s).replace(/[,\s]/g, '').match(/^(-?)₹?(-?)([\d.]+)(L|Cr)?/); if (!m) return null; let v = parseFloat(m[3]); if (m[4] === 'L') v *= 1e5; if (m[4] === 'Cr') v *= 1e7; return (m[1] || m[2]) ? -v : v; }
+function motionAfter(app) {
+  // count up the big money figures
+  const big = [...app.querySelectorAll('.hero .big, .bt span[style*="34px"], header.top span[style*="32px"]')].slice(0, 2);
+  big.forEach((el, i) => {
+    const txt = el.textContent.trim(); if (!/^₹/.test(txt) || /[LC]r?$/.test(txt)) return;
+    const to = parseMoney(txt); if (to == null) return;
+    const key = V.view + i, from = COUNT_PREV[key] != null ? COUNT_PREV[key] : to * 0.82; COUNT_PREV[key] = to;
+    if (Math.abs(to - from) < 1) return;
+    const t0 = performance.now(), dur = 900;
+    const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = inr(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); else el.textContent = txt; };
+    requestAnimationFrame(step);
+  });
+  // draw lines in charts
+  for (const p of app.querySelectorAll('svg path')) {
+    const svg = p.ownerSVGElement; if (!svg || svg.getBoundingClientRect().width < 60) continue;
+    const stroke = p.getAttribute('stroke'), fill = p.getAttribute('fill');
+    if (!stroke || stroke === 'none' || (fill && fill !== 'none') || p.getAttribute('stroke-dasharray')) continue;
+    let len = 0; try { len = p.getTotalLength(); } catch (e) { } if (len < 40) continue;
+    p.style.strokeDasharray = len; p.style.strokeDashoffset = len; p.getBoundingClientRect();
+    p.style.transition = 'stroke-dashoffset 1s cubic-bezier(.4,0,.2,1)'; requestAnimationFrame(() => { p.style.strokeDashoffset = '0'; });
+    setTimeout(() => { p.style.strokeDasharray = ''; p.style.transition = ''; }, 1200);
+  }
+  // donuts and score rings spin in
+  for (const svg of app.querySelectorAll('svg')) { if (svg.querySelector('circle[stroke-dasharray]') && svg.getBoundingClientRect().width >= 40) svg.classList.add('mv-pop'); }
+  // bars grow
+  for (const b of app.querySelectorAll('.bar i')) { const w = b.style.width; if (!w) continue; b.style.transition = 'none'; b.style.width = '0'; b.getBoundingClientRect(); b.style.transition = 'width .8s cubic-bezier(.2,.8,.2,1)'; requestAnimationFrame(() => { b.style.width = w; }); }
+}
+
+/* ---- gestures: edge swipe back, swipe wallet cards, pull to refresh ---- */
+(function () {
+  let sx = 0, sy = 0, st = 0, mode = null, ptr = null;
+  document.addEventListener('touchstart', e => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); mode = null;
+    if (sx < 26 && (V.stack.length || V.view !== 'home')) mode = 'edge';
+    else if (e.target.closest('.wcard')) mode = 'wallet';
+    else if (V.view === 'home' && window.scrollY <= 0 && NATIVE) mode = 'pull';
+  }, {passive: true});
+  document.addEventListener('touchmove', e => {
+    if (mode !== 'pull') return; const dy = e.touches[0].clientY - sy;
+    if (dy > 20) { if (!ptr) { ptr = document.createElement('div'); ptr.className = 'ptr'; document.body.appendChild(ptr); } ptr.textContent = dy > 90 ? '↻ Release to refresh prices' : '↓ Pull to refresh'; ptr.style.transform = `translate(-50%,${Math.min(dy, 120) - 60}px)`; }
+  }, {passive: true});
+  document.addEventListener('touchend', e => {
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, fast = Date.now() - st < 600;
+    if (mode === 'edge' && dx > 80 && Math.abs(dy) < 70) { NAVDIR = 'back'; window.nativeBack(); }
+    else if (mode === 'wallet' && fast && Math.abs(dx) > 50 && Math.abs(dy) < 60) {
+      const n = document.querySelectorAll('.wcard').length; if (n > 1) { const cur = +(V.ui.wc || 0); V.ui.wc = String((cur + (dx < 0 ? 1 : n - 1)) % n); render(); }
+    } else if (mode === 'pull') {
+      if (ptr) { if (dy > 90) { ptr.textContent = 'Refreshing…'; const b = document.querySelector('[data-a="refreshPrices"]'); if (b) b.click(); setTimeout(() => { if (ptr) { ptr.remove(); ptr = null; } }, 1500); } else { ptr.remove(); ptr = null; } }
+    }
+    mode = null;
+  }, {passive: true});
+})();
+
+/* ---- customisable Home: show, hide and reorder sections ---- */
+let HOME_KEYS = [];
+function secKey(el, i) {
+  if (i === 0) return 'Summary';
+  const h = el.querySelector('h2'); if (h && h.textContent.trim()) return h.textContent.trim().slice(0, 40);
+  const cut = s => String(s || '').replace(/\s+/g, ' ').split(/[0-9₹]/)[0].replace(/[\s·+\-–:|,]+$/, '').trim().slice(0, 36);
+  const b = el.querySelector('b'); const kb = b ? cut(b.textContent) : ''; const kt = cut(el.textContent);
+  return (kb.length >= 3 ? kb : kt.replace(/^[^A-Za-z]+/, '')) || 'Section ' + (i + 1);
+}
+function homeLayoutApply() {
+  if (V.view !== 'home') return;
+  const wrap = document.querySelector('#app > .wrap'); if (!wrap) return;
+  const kids = [...wrap.children], keyed = kids.map((el, i) => ({el, k: secKey(el, i)}));
+  const seen = {}; for (const x of keyed) { if (seen[x.k]) x.k += ' (' + (++seen[x.k]) + ')'; else seen[x.k] = 1; }
+  HOME_KEYS = keyed.map(x => x.k);
+  const hide = new Set(S.homeHide || []), order = S.homeOrder || [];
+  if (order.length) { const pos = k => { const i = order.indexOf(k); return i < 0 ? 999 : i; }; keyed.map((x, i) => ({...x, i})).sort((a, b) => (pos(a.k) - pos(b.k)) || (a.i - b.i)).forEach(x => wrap.appendChild(x.el)); }
+  for (const x of keyed) if (hide.has(x.k) && x.k !== 'Summary') x.el.style.display = 'none';
+  if (!wrap.querySelector('[data-a="go"][data-v="homeEdit"]')) { const b = document.createElement('button'); b.className = 'chip noprint'; b.dataset.a = 'go'; b.dataset.v = 'homeEdit'; b.style.cssText = 'align-self:center;height:36px;display:flex;align-items:center;gap:6px'; b.innerHTML = ic('grid', 'currentColor', 15) + ' Customise Home'; wrap.appendChild(b); }
+}
+function homeKeysNow() { if (HOME_KEYS.length) return HOME_KEYS; const v = V.view; V.view = 'home'; const d = document.createElement('div'); d.innerHTML = VIEWS.home(); V.view = v; const w = d.querySelector('.wrap'); return w ? [...w.children].map((el, i) => secKey(el, i)) : []; }
+function vHomeEdit() {
+  const keys = homeKeysNow(), order = S.homeOrder && S.homeOrder.length ? S.homeOrder.filter(k => keys.includes(k)).concat(keys.filter(k => !S.homeOrder.includes(k))) : keys, hide = new Set(S.homeHide || []);
+  return backHeader('Customise Home', 'Show, hide and reorder the sections') + `<div class="wrap">
+  <section class="card tight">${order.map((k, i) => `<div class="li" style="gap:8px"><div style="flex:1;min-width:0"><div class="t" style="${hide.has(k) ? 'opacity:.45;text-decoration:line-through' : ''}">${esc(k)}</div></div>
+   <button class="ibtn" data-a="hmv" data-k="${esc(k)}" data-v="-1" aria-label="Move ${esc(k)} up" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>▲</button><button class="ibtn" data-a="hmv" data-k="${esc(k)}" data-v="1" aria-label="Move ${esc(k)} down" ${i === order.length - 1 ? 'disabled style="opacity:.3"' : ''}>▼</button>
+   ${k === 'Summary' ? '<span class="sub" style="width:58px;text-align:center;font-size:11px">always</span>' : `<button class="chip ${hide.has(k) ? '' : 'on'}" data-a="hhide" data-k="${esc(k)}" style="height:34px;min-width:58px">${hide.has(k) ? 'Off' : 'On'}</button>`}</div>`).join('')}</section>
+  <button class="btn sec" data-a="hreset">Reset to default</button>
+  <div class="note">Changes show on Home right away. Sections that only appear sometimes (for example overdue items) keep their place when they come back.</div></div>`;
+}
+
+/* ---- statement import (CAMS / KFintech CAS PDF) ---- */
+const CAS = {busy: false, msg: '', rows: null, err: ''};
+async function loadPdfJs() {
+  if (window.pdfjsLib) return window.pdfjsLib;
+  const bases = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/'];
+  let lastErr;
+  for (const b of bases) {
+    try {
+      const lib = await (NATIVE ? nget(b + 'pdf.min.js') : fetch(b + 'pdf.min.js').then(r => r.text()));
+      const wk = await (NATIVE ? nget(b + 'pdf.worker.min.js') : fetch(b + 'pdf.worker.min.js').then(r => r.text()));
+      if (lib.length < 50000 || wk.length < 50000) throw new Error('download incomplete');
+      const s = document.createElement('script'); s.textContent = lib; document.head.appendChild(s);
+      if (!window.pdfjsLib) throw new Error('PDF reader did not start');
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([wk], {type: 'text/javascript'}));
+      return window.pdfjsLib;
+    } catch (e) { lastErr = e; }
+  }
+  throw new Error('Could not load the PDF reader (' + ((lastErr && lastErr.message) || 'no internet') + ')');
+}
+async function pdfLines(buf, password) {
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({data: new Uint8Array(buf), password: password || undefined}).promise;
+  const lines = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent(); const rows = [];
+    for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const y = it.transform[5], x = it.transform[4]; let r = rows.find(r => Math.abs(r.y - y) < 2.6); if (!r) { r = {y, items: []}; rows.push(r); } r.items.push({x, s: it.str}); }
+    rows.sort((a, b) => b.y - a.y);
+    for (const r of rows) lines.push(r.items.sort((a, b) => a.x - b.x).map(i => i.s.trim()).join(' ').replace(/\s+/g, ' ').trim());
+  }
+  return lines;
+}
+const casNum = s => { if (s == null) return null; const neg = /^\(.*\)$/.test(s) || /^-/.test(s); const v = parseFloat(String(s).replace(/[(),\s-]/g, '')); return isNaN(v) ? null : (neg ? -v : v); };
+const CAS_MON = {jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'};
+const casDate = s => { const m = /^(\d{2})-([A-Za-z]{3})-(\d{4})$/.exec(s); return m ? m[3] + '-' + CAS_MON[m[2].toLowerCase()] + '-' + m[1] : null; };
+function parseCas(lines) {
+  const out = []; let cur = null, folio = '', pending = '';
+  const N = '(\\(?-?[\\d,]+\\.\\d+\\)?)';
+  const TX = new RegExp('^(\\d{2}-[A-Za-z]{3}-\\d{4})\\s+(.*?)\\s+' + N + '\\s+' + N + '\\s+' + N + '\\s+' + N + '\\s*$');
+  for (const L of lines) {
+    const fm = /Folio No\s*:\s*([0-9A-Za-z\/ ]+?)(?:\s+(?:PAN|KYC|Nominee)|$)/i.exec(L); if (fm) { folio = fm[1].trim(); pending = ''; continue; }
+    const im = /ISIN\s*:?\s*(IN[A-Z0-9]{10})/.exec(L);
+    if (im) {
+      let name = (pending + ' ' + L.split(/\s*-?\s*ISIN/)[0]).trim().replace(/^[A-Z0-9]{2,12}\s*-\s*/, '').replace(/\s*\(.*?Advisor.*$/i, '').trim();
+      cur = {isin: im[1], name, folio, txns: [], open: 0, close: null, nav: null, navDate: null}; out.push(cur); pending = ''; continue;
+    }
+    if (!cur) { if (/^[A-Z0-9]{2,12}-/.test(L) && !/Folio|PAN/.test(L)) pending = L; continue; }
+    const om = /Opening Unit Balance\s*:?\s*([\d,]+\.\d+)/i.exec(L); if (om) { cur.open = casNum(om[1]); continue; }
+    const cm = /Closing Unit Balance\s*:?\s*([\d,]+\.\d+)/i.exec(L); if (cm) { cur.close = casNum(cm[1]); const nm = /NAV on (\d{2}-[A-Za-z]{3}-\d{4})\s*:?\s*INR\s*([\d,]+\.\d+)/i.exec(L); if (nm) { cur.navDate = casDate(nm[1]); cur.nav = casNum(nm[2]); } continue; }
+    const nm = /NAV on (\d{2}-[A-Za-z]{3}-\d{4})\s*:?\s*INR\s*([\d,]+\.\d+)/i.exec(L); if (nm && cur.nav == null) { cur.navDate = casDate(nm[1]); cur.nav = casNum(nm[2]); }
+    const tm = TX.exec(L);
+    if (tm) {
+      const d = casDate(tm[1]), amt = casNum(tm[3]), u = casNum(tm[4]), px = casNum(tm[5]); if (!d || !u) continue;
+      const desc = tm[2];
+      cur.txns.push({d, desc, a: Math.abs(amt), u: Math.abs(u), px, t: u > 0 ? (/systematic|sip/i.test(desc) ? 'SIP' : 'Buy') : 'Sell'});
+    }
+  }
+  return out.filter(s => s.txns.length || s.close);
+}
+let AMFI_ISIN = null;
+async function amfiIsinMap() {
+  if (AMFI_ISIN) return AMFI_ISIN;
+  const txt = await nget('https://portal.amfiindia.com/spages/NAVAll.txt'); const m = {}; let cat = '', amc = '';
+  for (const raw of txt.split(/\r?\n/)) {
+    const L = raw.trim(); if (!L) continue;
+    if (!L.includes(';')) { const c = /\((.*)\)/.exec(L); if (c && /Scheme/.test(L)) cat = c[1]; else amc = L; continue; }
+    const f = L.split(';'); if (!/^\d+$/.test(f[0])) continue;
+    const name = f.length >= 8 ? `${f[3].trim()} - ${f[4].trim()} - ${f[5].trim()}` : f[3].trim(), nav = parseFloat(f.length >= 8 ? f[6] : f[4]);
+    const v = {code: f[0], name, cat, amc: amc.replace(/ Mutual Fund$/, ''), nav: isNaN(nav) ? null : nav};
+    for (const i of [f[1], f[2]]) if (i && /^IN[A-Z0-9]{10}$/.test(i.trim())) m[i.trim()] = v;
+  }
+  AMFI_ISIN = m; return m;
+}
+async function casRead() {
+  const inp = $('#casFile'), pw = ($('#casPw') || {}).value || '';
+  if (!inp || !inp.files || !inp.files[0]) return toast('Choose your CAS PDF first');
+  const file = inp.files[0];
+  CAS.busy = true; CAS.err = ''; CAS.rows = null; CAS.msg = 'Loading the PDF reader…'; CAS.pw = pw; render();
+  try {
+    const buf = await file.arrayBuffer();
+    CAS.msg = 'Reading the statement…'; render();
+    let lines;
+    try { lines = await pdfLines(buf, pw); } catch (e) { if (e && (e.name === 'PasswordException' || /password/i.test(e.message || ''))) throw new Error(pw ? 'Wrong password. For CAMS/KFintech CAS it is the password you chose when you requested it (often your PAN in capitals).' : 'This PDF is password protected. Enter the password and try again.'); throw e; }
+    const sch = parseCas(lines);
+    if (!sch.length) throw new Error('No funds found. Use the CAMS or KFintech "Detailed" consolidated account statement (CAS). NSDL/CDSL summary statements have no transactions.');
+    CAS.msg = 'Matching funds…'; render();
+    const map = await amfiIsinMap().catch(() => ({}));
+    CAS.rows = sch.map((s, i) => {
+      const a = map[s.isin] || null, h = a ? S.holdings.find(x => String(x.code) === String(a.code)) : null;
+      const appU = h ? calcHolding(h).units : null, casU = s.close != null ? s.close : s.txns.reduce((t, x) => t + (x.t === 'Sell' ? -x.u : x.u), s.open || 0);
+      const same = h && Math.abs((appU || 0) - casU) < 0.01;
+      return {i, s, a, h, appU, casU, act: !a ? 'skip' : same ? 'skip' : casU < 0.001 && !h ? 'skip' : h ? 'replace' : 'add'};
+    });
+    CAS.msg = '';
+  } catch (e) { CAS.err = (e && e.message) || 'Could not read the statement'; CAS.msg = ''; }
+  CAS.busy = false; render();
+}
+function casApply() {
+  const R = (CAS.rows || []).filter(r => r.act !== 'skip'); if (!R.length) return toast('Nothing selected to import');
+  try { localStorage.setItem('portfolio_pre_cas_backup', JSON.stringify(S)); } catch (e) { }
+  let nh = 0, nt = 0;
+  for (const r of R) {
+    let h = r.h;
+    if (!h) { h = {id: uid('h'), cls: 'Mutual Funds', name: r.a.name, short: shortName(r.a.name), code: r.a.code, cat: r.a.cat, amc: r.a.amc, plan: /direct/i.test(r.a.name) ? 'Direct' : 'Regular', opt: /idcw|dividend/i.test(r.a.name) ? 'IDCW' : 'Growth', nav: r.s.nav || r.a.nav, navDate: r.s.navDate || todayIso}; S.holdings.push(h); nh++; }
+    if (r.act === 'replace') { S.txns = S.txns.filter(t => t.h !== h.id); h.openUnits = 0; h.openAmt = 0; }
+    const have = S.txns.filter(t => t.h === h.id);
+    for (const x of r.s.txns) {
+      if (r.act === 'missing' && have.some(t => t.d === x.d && Math.abs((t.u || 0) - x.u) < 0.002)) continue;
+      S.txns.push({id: uid('t'), d: x.d, h: h.id, t: x.t, u: Math.round(x.u * 1000) / 1000, a: Math.round(x.a * 100) / 100, n: 'From CAS' + (r.s.folio ? ' · folio ' + r.s.folio : '')}); nt++;
+    }
+    if (r.s.open > 0.001 && r.act !== 'missing') toast(shortName(h.name) + ': statement starts with ' + r.s.open + ' units; add the earlier buys by hand.');
+  }
+  S.casAt = Date.now(); save(); CAS.rows = null; CAS.done = {nh, nt, n: R.length}; render();
+  if (typeof refreshPrices === 'function') try { refreshPrices(true); } catch (e) { }
+}
+function vCas() {
+  const rows = CAS.rows, actLbl = {add: 'Add', replace: 'Replace', missing: 'Add missing', skip: 'Skip'};
+  return backHeader('Import statement', 'CAMS / KFintech CAS PDF') + `<div class="wrap">
+  ${CAS.done ? `<div class="card" style="background:var(--pri2);font-size:13.5px;line-height:1.5"><b>Imported ${CAS.done.n} fund${CAS.done.n > 1 ? 's' : ''}</b>: ${CAS.done.nt} transactions${CAS.done.nh ? ', ' + CAS.done.nh + ' new fund' + (CAS.done.nh > 1 ? 's' : '') : ''}. <button class="chip" data-a="casUndo" style="height:32px;margin-left:6px">Undo</button></div>` : ''}
+  <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>1 · Get your statement</h2>
+   <div class="note" style="line-height:1.55">Request a <b>Detailed</b> consolidated account statement (CAS) “since inception” from <a href="https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement">CAMS</a> or <a href="https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement">KFintech</a>. It arrives by email as a PDF with the password you set. One CAS covers all your funds, whichever registrar.</div></section>
+  <section class="card" style="display:flex;flex-direction:column;gap:12px"><h2>2 · Read it</h2>
+   <label class="f"><span>CAS PDF file</span><input class="in" id="casFile" type="file" accept="application/pdf,.pdf" style="padding:10px"></label>
+   <label class="f"><span>PDF password</span><input class="in" id="casPw" type="password" autocomplete="off" value="${esc(CAS.pw || '')}" placeholder="The password you set (often PAN in capitals)"></label>
+   <button class="btn" data-a="casRead" ${CAS.busy ? 'disabled' : ''}>${CAS.busy ? esc(CAS.msg || 'Working…') : 'Read statement'}</button>
+   ${CAS.err ? `<div class="note" style="color:var(--loss)">${esc(CAS.err)}</div>` : ''}
+   <div class="note">The file is read on your phone. Only the PDF reader and the AMFI fund list are downloaded; your statement is not sent anywhere.</div></section>
+  ${rows ? `<section class="card tight"><div class="row2" style="padding:14px 0 6px"><h2>3 · Check and import</h2><span class="sub" style="font-size:11px">${rows.length} funds found</span></div>
+   ${rows.map(r => `<div class="li" style="align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><div class="t">${esc(r.a ? shortName(r.a.name) : r.s.name)}</div><div class="d">${r.s.txns.length} transactions · statement ${(+r.casU || 0).toFixed(3)} units${r.h ? ' · app ' + (+r.appU || 0).toFixed(3) : ' · not in app'}${r.s.folio ? ' · folio ' + esc(r.s.folio) : ''}</div><div class="d" style="color:${!r.a ? 'var(--loss)' : r.h && Math.abs(r.appU - r.casU) < 0.01 ? 'var(--gain)' : 'var(--warn)'}">${!r.a ? 'Not found in the AMFI list (closed or merged scheme)' : r.h ? (Math.abs(r.appU - r.casU) < 0.01 ? 'Matches your app' : 'Units differ from your app') : r.casU < 0.001 ? 'Fully sold' : 'New fund'}</div></div>
+    ${r.a ? `<button class="chip ${r.act === 'skip' ? '' : 'on'}" data-a="casAct" data-v="${r.i}" style="height:34px;flex-shrink:0">${actLbl[r.act]}</button>` : ''}</div>`).join('')}
+   <div class="note" style="padding:10px 0">Tap a button to change it. <b>Replace</b> = the fund's transactions become exactly the statement's (best when units differ). <b>Add missing</b> = keep yours and add the ones you don't have. A copy of your data is kept so you can undo.</div>
+   <div style="padding-bottom:14px"><button class="btn" data-a="casApply">Import ${rows.filter(r => r.act !== 'skip').length} fund${rows.filter(r => r.act !== 'skip').length === 1 ? '' : 's'}</button></div></section>` : ''}
+  </div>`;
+}
+
+/* ---- monthly report (PDF) ---- */
+function monthRange(ym) { const [y, m] = ym.split('-').map(Number); const s = iso(new Date(y, m - 1, 1)), e0 = iso(new Date(y, m, 0)); return {s, e: e0 > todayIso ? todayIso : e0, prev: iso(new Date(y, m - 1, 0)), label: new Date(y, m - 1, 1).toLocaleDateString('en-IN', {month: 'long', year: 'numeric'})}; }
+function monthData(ym) {
+  const R = monthRange(ym), rows = [];
+  let v0 = 0, v1 = 0, buy = 0, sell = 0;
+  for (const h of S.holdings) {
+    const T = timeline(h); if (!T.tl.length) continue; const ser = priceSeries(h);
+    const a = valueOn(h, R.prev, T, ser).v, b = valueOn(h, R.e, T, ser).v;
+    const tx = S.txns.filter(t => t.h === h.id && t.d >= R.s && t.d <= R.e), bi = tx.filter(t => BUY(t.t)).reduce((s, t) => s + t.a, 0), so = tx.filter(t => !BUY(t.t)).reduce((s, t) => s + t.a, 0);
+    if (a < 1 && b < 1 && !bi && !so) continue;
+    const g = b - a - bi + so, base = a + (bi - so) / 2;
+    rows.push({h, a, b, bi, so, g, p: base > 0 ? g / base * 100 : null}); v0 += a; v1 += b; buy += bi; sell += so;
+  }
+  const gain = v1 - v0 - buy + sell, base = v0 + (buy - sell) / 2;
+  const inc = (typeof allIncome === 'function' ? allIncome() : S.income).filter(i => i.d >= R.s && i.d <= R.e && !String(i.t).startsWith('Realised')).reduce((s, i) => s + i.a, 0);
+  let nifty = null; try { const nx = niftySer(); if (nx) { const p0 = priceOn(nx, R.prev), p1 = priceOn(nx, R.e); if (p0 && p1) nifty = (p1 / p0 - 1) * 100; } } catch (e) { }
+  const byC = {}; for (const r of rows) { const c = r.h.cls; byC[c] = (byC[c] || 0) + r.b; }
+  return {R, rows: rows.sort((a, b) => b.b - a.b), v0, v1, buy, sell, gain, pct: base > 0 ? gain / base * 100 : null, inc, nifty, byC};
+}
+function vMonthRep() {
+  const opts = []; const d = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1); for (let i = 0; i < 12; i++) { opts.push(iso(d).slice(0, 7)); d.setMonth(d.getMonth() - 1); }
+  const ym = V.ui.rym || (TODAY.getDate() <= 5 ? opts[1] : opts[0]), M = monthData(ym), R = M.R;
+  const kb = (k, v, c) => `<div class="kb"><div class="k">${k}</div><div class="v" style="${c ? 'color:' + c : ''}">${v}</div></div>`;
+  const gc = v => v >= 0 ? '#0F7A3D' : '#B42318';
+  const top = M.rows.filter(r => r.p != null && r.b > 0).sort((a, b) => b.g - a.g), best = top.slice(0, 3), worst = top.slice(-3).reverse().filter(r => r.g < 0);
+  const risks = (() => { try { return riskRadar().filter(r => r.lvl === 'high' || r.lvl === 'med').slice(0, 4); } catch (e) { return []; } })();
+  const next = (() => { try { const s = addD(R.e, 1); return allEvents().filter(x => x.d >= s && x.d <= addD(s, 31)).slice(0, 6); } catch (e) { return []; } })();
+  const cols = ['#0B5D4F', '#3B6FD8', '#E8A33D', '#7C5CBF', '#B54708', '#5B6472'], cl = Object.entries(M.byC).sort((a, b) => b[1] - a[1]);
+  return backHeader('Monthly report', R.label, `<button class="btn sm" style="height:38px;padding:0 14px;font-size:13px;width:auto" data-a="mrepPdf">Save PDF</button>`) + `<div class="wrap">
+  <div class="noprint" style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${opts.map(o => `<button class="chip ${o === ym ? 'on' : ''}" data-a="ui" data-k="rym" data-v="${o}" style="flex-shrink:0;height:34px">${monthRange(o).label.replace(/ (\d{4})$/, ' ’$1'.replace('$1', o.slice(2, 4)))}</button>`).join('')}</div>
+  <div class="mrep">
+   <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0B5D4F;padding-bottom:10px"><div><div style="font-size:12px;color:#5B6472;font-weight:600">MY PORTFOLIO · MONTHLY REPORT</div><div style="font-size:22px;font-weight:800">${R.label}</div></div><div style="font-size:11px;color:#5B6472;text-align:right">${fd(R.s)} – ${fd(R.e)}<br>Made ${fd(todayIso)}</div></div>
+   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${kb('Value at month end', inr(M.v1))}${kb('Gain this month', sinr(M.gain), gc(M.gain))}${kb('Return', M.pct != null ? spct(M.pct) : '–', M.pct != null ? gc(M.pct) : '')}${kb('Invested', inr(M.buy))}${kb('Withdrawn', inr(M.sell))}${kb('Nifty 50', M.nifty != null ? spct(M.nifty) : '–', M.nifty != null ? gc(M.nifty) : '')}</div>
+   ${M.inc ? `<div style="font-size:12.5px">Income received (dividends, interest): <b>${inr(M.inc)}</b></div>` : ''}
+   <div><h3>Allocation at month end</h3><div style="display:flex;height:12px;border-radius:6px;overflow:hidden;margin:8px 0">${cl.map(([c, v], i) => `<span style="width:${(v / (M.v1 || 1) * 100).toFixed(2)}%;background:${cols[i % cols.length]}"></span>`).join('')}</div><div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px">${cl.map(([c, v], i) => `<span style="display:flex;gap:5px;align-items:center"><span style="width:9px;height:9px;border-radius:3px;background:${cols[i % cols.length]}"></span>${esc(c)} <b>${(v / (M.v1 || 1) * 100).toFixed(1)}%</b></span>`).join('')}</div></div>
+   ${best.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><h3>Best</h3>${best.map(r => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #E5E7EB"><span>${esc(r.h.short || r.h.name)}</span><b style="color:${gc(r.g)}">${sinr(r.g)}</b></div>`).join('')}</div><div><h3>Weakest</h3>${worst.length ? worst.map(r => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #E5E7EB"><span>${esc(r.h.short || r.h.name)}</span><b style="color:${gc(r.g)}">${sinr(r.g)}</b></div>`).join('') : '<div style="font-size:12px;color:#5B6472">No losses this month.</div>'}</div></div>` : ''}
+   <div><h3>Holdings</h3><div style="overflow-x:auto"><table><tr><th>Holding</th><th>Start</th><th>Bought/sold</th><th>End</th><th>Gain</th></tr>${M.rows.map(r => `<tr><td>${esc(r.h.short || r.h.name)}</td><td>${inr(r.a)}</td><td>${r.bi || r.so ? sinr(r.bi - r.so) : '–'}</td><td>${inr(r.b)}</td><td style="color:${gc(r.g)}">${sinr(r.g)}${r.p != null ? '<br><span style="font-size:10.5px">' + spct(r.p) + '</span>' : ''}</td></tr>`).join('')}<tr style="font-weight:700"><td>Total</td><td>${inr(M.v0)}</td><td>${sinr(M.buy - M.sell)}</td><td>${inr(M.v1)}</td><td style="color:${gc(M.gain)}">${sinr(M.gain)}</td></tr></table></div></div>
+   ${risks.length ? `<div><h3>Risks to watch</h3>${risks.map(r => `<div style="font-size:12px;padding:3px 0">• ${esc(r.t)}</div>`).join('')}</div>` : ''}
+   ${next.length ? `<div><h3>Coming up next month</h3>${next.map(x => `<div style="font-size:12px;padding:3px 0">• ${fd(x.d)} · ${esc(x.type)} · ${esc(x.title)}</div>`).join('')}</div>` : ''}
+   <div style="font-size:10.5px;color:#5B6472">Values use month-end NAVs and closing prices where available. Gain = end value − start value − money added + money taken out. For your records; not advice.</div>
+  </div></div>`;
+}
+
+/* ---- wiring ---- */
+Object.assign(VIEWS, {homeEdit: vHomeEdit, cas: vCas, mrep: vMonthRep});
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el) return; const a = el.dataset.a;
+  if (a === 'hhide') { const k = el.dataset.k, s = new Set(S.homeHide || []); s.has(k) ? s.delete(k) : s.add(k); S.homeHide = [...s]; save(true); render(); }
+  else if (a === 'hmv') { const keys = homeKeysNow(); const o = S.homeOrder && S.homeOrder.length ? S.homeOrder.filter(k => keys.includes(k)).concat(keys.filter(k => !S.homeOrder.includes(k))) : keys.slice(); const i = o.indexOf(el.dataset.k), j = i + (+el.dataset.v); if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; S.homeOrder = o; save(true); render(); }
+  else if (a === 'hreset') { S.homeOrder = []; S.homeHide = []; save(true); render(); toast('Home reset'); }
+  else if (a === 'casRead') casRead();
+  else if (a === 'casAct') { const r = CAS.rows[+el.dataset.v]; const seq = r.h ? ['replace', 'missing', 'skip'] : ['add', 'skip']; r.act = seq[(seq.indexOf(r.act) + 1) % seq.length]; render(); }
+  else if (a === 'casApply') casApply();
+  else if (a === 'casUndo') { try { const j = localStorage.getItem('portfolio_pre_cas_backup'); if (j) { S = JSON.parse(j); save(); CAS.done = null; render(); toast('Import undone'); } } catch (err) { toast('Could not undo'); } }
+  else if (a === 'mrepPdf') exportPdf('My Portfolio – ' + monthRange(V.ui.rym || iso(TODAY).slice(0, 7)).label);
+  else if (a === 'motion') { S.motion = !(S.motion !== false); save(true); render(); toast('Animations ' + (S.motion ? 'on' : 'off')); }
+});
 
 autoSnapshot();
 applyTheme();
