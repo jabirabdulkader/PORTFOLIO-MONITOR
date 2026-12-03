@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="140">
+<meta name="app-build" content="141">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -17,7 +17,7 @@ body.dark .toast{background:#E8EBEF;color:#0D1015}
 body.dark .nav{background:#12161C}
 body,.card,.kpi,.nav,.in{transition:background-color .2s,border-color .2s,color .2s}
 .card,.kpi{box-shadow:var(--shadow)}
-#app>.wrap>*{animation:fin .22s ease both}
+#app>.wrap>*{animation:none}
 @keyframes fin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .av{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0;letter-spacing:.3px}
 @media print{.nav,.fab,.sticky-save,.ibtn,.noprint{display:none!important}#app{padding:0;max-width:none}body{background:#fff}}
@@ -2836,11 +2836,6 @@ const MOTION = () => S.motion !== false && !(window.matchMedia && matchMedia('(p
   const st = document.createElement('style');
   st.textContent = `
 #app>.wrap>*{animation:none}
-#app.mv-enter>.wrap>*{animation:mvIn .42s cubic-bezier(.2,.8,.2,1) both}
-#app.mv-enter>.wrap>*:nth-child(2){animation-delay:.04s}#app.mv-enter>.wrap>*:nth-child(3){animation-delay:.08s}#app.mv-enter>.wrap>*:nth-child(4){animation-delay:.12s}#app.mv-enter>.wrap>*:nth-child(5){animation-delay:.16s}#app.mv-enter>.wrap>*:nth-child(6){animation-delay:.2s}#app.mv-enter>.wrap>*:nth-child(n+7){animation-delay:.24s}
-#app.mv-fwd{animation:mvFwd .3s cubic-bezier(.2,.8,.2,1) both}
-#app.mv-back{animation:mvBack .3s cubic-bezier(.2,.8,.2,1) both}
-#app.mv-tab{animation:mvFade .25s ease both}
 @keyframes mvIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes mvFwd{from{opacity:.4;transform:translateX(36px)}to{opacity:1;transform:none}}
 @keyframes mvBack{from{opacity:.4;transform:translateX(-36px)}to{opacity:1;transform:none}}
@@ -2865,19 +2860,37 @@ let NAVDIR = 'enter', PREV = {view: null, p: null}, COUNT_PREV = {}, WC_PREV = n
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; const a = el.dataset.a; if (a === 'tab') NAVDIR = 'tab'; else if (a === 'go' || a === 'idea') NAVDIR = 'fwd'; else if (a === 'back') NAVDIR = 'back'; }, true);
 const _back14 = back; back = function () { NAVDIR = 'back'; _back14(); };
 const _render14 = render;
+let SNAP = null;
+function takeSnap() {
+  // copy of the current screen (without the tab bar) laid over the page while the new one comes in
+  const app = $('#app'); if (!app || !app.firstChild) return null;
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;overflow:hidden;z-index:3;pointer-events:none;background:var(--bg);will-change:opacity,transform';
+  const c = app.cloneNode(true); c.removeAttribute('id'); c.classList.remove('mv-enter', 'mv-fwd', 'mv-back', 'mv-tab');
+  c.querySelectorAll('.nav, .fab, .toast, [style*="position:fixed"]').forEach(n => n.remove());
+  c.style.cssText = 'position:absolute;left:0;right:0;top:' + (-window.scrollY) + 'px';
+  ov.appendChild(c); return ov;
+}
 render = function () {
   const changed = V.view !== PREV.view || V.p !== PREV.p;
+  const anim = MOTION() && changed && PREV.view !== null;
   const wc = SKIN() === 'wallet' && V.view === 'home' ? [...document.querySelectorAll('.wcard')].reduce((m, el) => (m[el.dataset.v] = el.offsetTop, m), {}) : null;
+  if (SNAP) { SNAP.remove(); SNAP = null; }
+  const snap = anim ? takeSnap() : null;
   _render14();
   try { homeLayoutApply(); } catch (e) { }
   document.body.classList.toggle('mv-on', MOTION());
   if (MOTION()) {
     const app = $('#app');
     if (changed) {
-      app.classList.remove('mv-fwd', 'mv-back', 'mv-tab', 'mv-enter'); void app.offsetWidth;
-      if (NAVDIR === 'fwd' || NAVDIR === 'back' || NAVDIR === 'tab') app.classList.add('mv-' + NAVDIR);
-      app.classList.add('mv-enter');
-      setTimeout(() => app.classList.remove('mv-fwd', 'mv-back', 'mv-tab', 'mv-enter'), 900);
+      const dir = NAVDIR === 'back' ? -1 : NAVDIR === 'fwd' ? 1 : 0;
+      const parts = [...app.children].filter(n => !n.classList.contains('nav') && !n.classList.contains('fab'));
+      if (snap) {
+        document.body.appendChild(snap); SNAP = snap;
+        const ease = 'cubic-bezier(.2,.8,.2,1)', dur = dir ? 300 : 200;
+        snap.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: dir ? `translateX(${-dir * 18}%)` : 'scale(.99)'}], {duration: dur, easing: ease, fill: 'forwards'}).onfinish = () => { snap.remove(); if (SNAP === snap) SNAP = null; };
+        for (const n of parts) n.animate([{opacity: dir ? 1 : 0.4, transform: dir ? `translateX(${dir * 28}%)` : 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: dur, easing: ease});
+      }
       motionAfter(app);
     } else if (wc) flipCards(wc);
   }
