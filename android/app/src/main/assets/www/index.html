@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="144">
+<meta name="app-build" content="145">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3186,6 +3186,181 @@ document.addEventListener('click', e => {
   else if (a === 'mrepPdf') exportPdf('My Portfolio – ' + monthRange(V.ui.rym || iso(TODAY).slice(0, 7)).label);
   else if (a === 'motion') { S.motion = !(S.motion !== false); save(true); render(); toast('Animations ' + (S.motion ? 'on' : 'off')); }
 });
+
+/* ======================= v1.5 NFO — new fund offers ======================= */
+Object.assign(ICON, {nfo: '<path d="M12 3l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.3 6.8 19l1-5.8-4.2-4.1 5.8-.8z"/>'});
+const NFO_SRC = ['https://anandrathi.com/nfo', 'https://anandrathi.com/nfo?page=2', 'https://anandrathi.com/nfo?page=3', 'https://www.hdfcsec.com/market/mutual-fund/new-fund-offer-nfo'];
+const NFO_MON = {jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12};
+const NFO_NAMERX = /\b(fund|etf|fof|plan|series|scheme|long[- ]short)\b/i;
+const NFO_BADRX = /^(?:asset|category|plan|type|scheme type|risk)\s*:|open date|close date|fund name|nfos?\b|invest now|min\.? invest|scheme information|what is|how to|mutual funds?$/i;
+const NFO_AMCS = ['Aditya Birla Sun Life', 'Axis', 'Bajaj Finserv', 'Bandhan', 'Bank of India', 'Baroda BNP Paribas', 'Canara Robeco', 'DSP', 'Edelweiss', 'Franklin', 'Groww', 'HDFC', 'HSBC', 'Helios', 'ICICI Prudential', 'Invesco', 'ITI', 'JM', 'JioBlackRock', 'Kotak', 'LIC', 'Mahindra Manulife', 'Mirae Asset', 'Motilal Oswal', 'Navi', 'Nippon India', 'NJ', 'Old Bridge', 'PGIM India', 'PPFAS', 'Parag Parikh', 'Quant', 'Quantum', 'Samco', 'SBI', 'Shriram', 'Sundaram', 'Tata', 'Taurus', 'TRUSTMF', 'Union', 'UTI', 'WhiteOak', 'Zerodha', 'Unifi', 'Abakkus', 'Capitalmind', 'Choice', 'Angel One', 'The Wealth Company', 'AlphaGrep', 'Altiva', 'Numa', '360 ONE'];
+const nfoKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function nfoDate(s) {
+  let m = /\b(\d{1,2})[\s\-/]+([A-Za-z]{3,9})[,\s\-/]+(\d{4})\b/.exec(s), d, mo, y;
+  if (m) { d = +m[1]; mo = NFO_MON[m[2].slice(0, 3).toLowerCase()]; y = +m[3]; }
+  else { m = /\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/.exec(s); if (!m) { m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s); if (!m) return null; return m[0]; } mo = NFO_MON[m[1].slice(0, 3).toLowerCase()]; d = +m[2]; y = +m[3]; }
+  if (!mo || d < 1 || d > 31) return null; return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+function nfoBase(n) {
+  n = String(n).replace(/–/g, '-').trim().replace(/\(\s*\.\.\.?\s*$|\.\.\.$/, '');
+  n = n.replace(/\s*-\s*(regular|reg|direct|dir)\b.*$/i, '').replace(/\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)/gi, '').replace(/\b(regular|direct)\s+plan\b.*$/i, '');
+  for (let k = 0; k < 2; k++) n = n.replace(/\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$/i, '');
+  return n.replace(/\s{2,}/g, ' ').replace(/^[\s\-(]+|[\s\-(]+$/g, '');
+}
+function nfoKind(n, asset) {
+  const s = (n + ' ' + (asset || '')).toLowerCase();
+  const R = [[/long[- ]short|\bsif\b/, 'SIF'], [/fixed maturity|\bfmp\b|interval|crisil-ibx|target maturity|\bsdl\b/, 'Debt - fixed term'], [/fund of fund|\bfof\b/, 'Fund of funds'], [/\betf\b/, 'ETF'], [/arbitrage/, 'Arbitrage'],
+    [/liquid|overnight|money market|duration|bond|gilt|debt|credit|floater|banking (and|&) psu/, 'Debt'], [/balanced advantage|dynamic asset|asset allocat|multi asset|hybrid|equity savings/, 'Hybrid'], [/index fund|\bindex\b|nifty|sensex|bse /, 'Index fund'],
+    [/defen[cs]e|consumption|pharma|health|bank|financial services|infra|manufactur|energy|realty|auto|\bit\b|technology|digital|business cycle|thematic|psu|mnc|esg|innovation|transport|logistics|tourism|commodit|chemical|metal|capital market/, 'Thematic'],
+    [/elss|tax saver/, 'ELSS'], [/large|mid|small|flexi|multi cap|focused|value|contra|dividend yield|equity/, 'Equity']];
+  for (const [rx, k] of R) if (rx.test(s)) return k; return 'Other';
+}
+function nfoAmc(n) { const l = n.toLowerCase(); let b = ''; for (const a of NFO_AMCS) if (l.startsWith(a.toLowerCase()) && a.length > b.length) b = a; return b || n.split(' ')[0]; }
+function nfoParse(html, src) {
+  const t = document.createElement('textarea');
+  const cells = String(html).replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, '|').split('|').map(x => { t.innerHTML = x; return t.value.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  const out = [];
+  for (let i = 0; i < cells.length;) {
+    const c = cells[i];
+    if (c.length >= 8 && c.length <= 150 && NFO_NAMERX.test(c) && !NFO_BADRX.test(c) && !nfoDate(c)) {
+      const ds = []; let mn = null, asset = '', j = i + 1;
+      for (; j < Math.min(cells.length, i + 14); j++) {
+        const x = cells[j];
+        if (ds.length >= 2 && x.length >= 8 && NFO_NAMERX.test(x) && !NFO_BADRX.test(x) && !nfoDate(x)) break;
+        const d = nfoDate(x); if (d && ds.length < 2) ds.push(d);
+        const m = /(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(lakh|lac|cr)?/i.exec(x);
+        if (m && mn == null) mn = parseFloat(m[1].replace(/,/g, '')) * (/la/i.test(m[2] || '') ? 1e5 : /cr/i.test(m[2] || '') ? 1e7 : 1);
+        const ma = /^(?:asset|category|plan|type)\s*:?\s*(.*)$/i.exec(x); if (ma) asset = ma[1] || cells[j + 1] || '';
+      }
+      if (ds.length === 2 && ds[1] >= ds[0] && days(pd(ds[0]), pd(ds[1])) <= 60) { out.push({raw: c, open: ds[0], close: ds[1], min: mn, asset: asset.slice(0, 40), src}); i = j; continue; }
+    }
+    i++;
+  }
+  return out;
+}
+const NFO = {busy: false, msg: ''};
+async function nfoFetch(quiet) {
+  if (!NATIVE || NFO.busy) return; NFO.busy = true; if (!quiet) render();
+  const rows = []; let ok = 0;
+  for (const u of NFO_SRC) { try { const h = await nget(u); const r = nfoParse(h, /hdfc/.test(u) ? 'HDFC Securities' : 'Anand Rathi').map(x => ({...x, u})); if (r.length) ok++; rows.push(...r); } catch (e) { } }
+  const map = {};
+  for (const r of rows) {
+    const n = nfoBase(r.raw); if (n.length < 6) continue; const k = nfoKey(n);
+    const e = map[k] || (map[k] = {n, amc: nfoAmc(n), open: r.open, close: r.close, min: r.min, kind: nfoKind(n, r.asset), asset: r.asset, src: r.src, u: r.u});
+    if (r.open < e.open) e.open = r.open; if (r.close > e.close) e.close = r.close; if (r.min && (!e.min || r.min < e.min)) e.min = r.min; if (!e.asset) e.asset = r.asset;
+  }
+  const items = Object.values(map);
+  NFO.busy = false;
+  if (items.length) { S.nfoLive = {at: Date.now(), items}; save(true); NFO.msg = ''; if (!quiet) toast(items.length + ' new fund offers found'); }
+  else NFO.msg = ok ? 'No new fund offers listed right now.' : 'Could not reach the NFO websites. Showing the research engine list.';
+  if (V.view === 'nfo' || V.view === 'home') render();
+}
+function nfoList() {
+  const m = {}, lo = addD(todayIso, -21);
+  const add = (x, from) => { if (!x || !x.n || !x.close) return; const k = nfoKey(x.n); m[k] = Object.assign({}, m[k] || {}, x, {k, from}); };
+  for (const x of (ENG && ENG.nfo && ENG.nfo.items) || []) add(x, 'engine');
+  for (const x of (S.nfoLive && S.nfoLive.items) || []) add(x, 'phone');
+  for (const [k, r] of Object.entries(S.nfoRem || {})) if (!m[k] && r.close >= lo) m[k] = {...r, k};
+  return Object.values(m).filter(x => x.close >= lo).map(x => ({...x, st: todayIso < x.open ? 'up' : todayIso <= x.close ? 'open' : 'shut'})).sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : a.n < b.n ? -1 : 1);
+}
+const nfoWhen = x => { if (x.st === 'up') { const n = days(TODAY, pd(x.open)); return n <= 1 ? (n === 1 ? 'Opens tomorrow' : 'Opens today') : 'Opens in ' + n + ' days'; } if (x.st === 'open') { const n = days(TODAY, pd(x.close)); return n === 0 ? 'Last day today' : n === 1 ? 'Closes tomorrow' : n + ' days left'; } return 'Closed ' + fd(x.close); };
+const NFO_KCOL = {Equity: '#3B6FD8', ELSS: '#3B6FD8', 'Index fund': '#0B8F6F', ETF: '#0B8F6F', Thematic: '#D9822B', Hybrid: '#7B5BD6', Debt: '#5B6472', 'Debt - fixed term': '#5B6472', Arbitrage: '#5B6472', 'Fund of funds': '#B08A1E', SIF: '#C2410C', Other: '#5B6472'};
+function nfoFit(x) {
+  const n = x.n.toLowerCase(), A = calcAll(), mfs = A.act.filter(a => a.h.cls === 'Mutual Funds'), out = [];
+  const eqv = A.act.filter(a => a.h.cls === 'Stocks' || (a.h.cls === 'Mutual Funds' && !/debt|liquid|gilt|bond|arbitrage|money market|overnight/i.test((a.h.cat || '') + ' ' + a.h.name))).reduce((s, a) => s + (a.val || 0), 0);
+  if (x.kind === 'SIF') out.push(['warn', 'Specialised fund: minimum ₹10 lakh and it can bet on falling shares. Only for experienced investors.']);
+  const ix = /(nifty|sensex|bse)[a-z0-9 &:\-]*?(?=\s+(index|etf)\b)/i.exec(x.n);
+  if (ix && (x.kind === 'Index fund' || x.kind === 'ETF')) { const p = ix[0].toLowerCase().replace(/\s+/g, ' ').trim(); const own = mfs.find(a => a.h.name.toLowerCase().replace(/\s+/g, ' ').includes(p)); if (own) out.push(['warn', 'You already hold ' + (own.h.short || own.h.name) + ', which tracks the same index. A second one adds nothing.']); else out.push(['info', 'Low-cost index fund. Index funds behave the same across fund houses, so an older one with a longer record is just as good.']); }
+  const style = ['flexi cap', 'large & mid', 'large and mid', 'mid cap', 'small cap', 'large cap', 'multi cap', 'focused', 'contra', 'value', 'balanced advantage', 'dynamic asset', 'multi asset', 'aggressive hybrid', 'arbitrage', 'elss', 'business cycle'].find(s => n.includes(s));
+  if (style && !ix) { const own = mfs.find(a => a.h.name.toLowerCase().includes(style) || (a.h.cat || '').toLowerCase().includes(style)); if (own) out.push(['warn', 'You already have a ' + style + ' fund (' + (own.h.short || own.h.name) + '). A new one in the same style adds little.']); }
+  if (x.kind === 'Thematic') { let t = 'Narrow theme: keep it under 5% of your shares' + (eqv ? ' (about ' + inr(eqv * 0.05) + ' for you)' : '') + '. Themes go in and out of fashion.'; out.push(['warn', t]); }
+  if (x.kind === 'Debt - fixed term') out.push(['info', 'Money is locked until the end date. Compare the expected return with FD rates in the Advisor.']);
+  if (x.kind === 'Arbitrage') out.push(['info', 'Low risk, taxed like shares after 1 year. A place to park money for 3 months or more.']);
+  if (x.kind === 'Fund of funds' && /gold|silver/.test(n)) { const g = A.act.filter(a => /gold|silver/i.test(a.h.name + ' ' + (a.h.cls || ''))).reduce((s, a) => s + (a.val || 0), 0); out.push(['info', 'Gold or silver exposure. Keep gold and silver together under 10–15% of your money' + (g ? ' (you have ' + inr(g) + ' now)' : '') + '.']); }
+  if (!out.length) out.push(['info', 'New fund with no track record yet. The ₹10 price does not make it cheaper than an existing fund.']);
+  return out;
+}
+function nfoCard(x) {
+  const rem = !!(S.nfoRem || {})[x.k], col = NFO_KCOL[x.kind] || '#5B6472', fit = nfoFit(x), hot = x.st === 'open' && days(TODAY, pd(x.close)) <= 2;
+  const q = encodeURIComponent(x.n + ' NFO');
+  return `<section class="card" style="display:flex;flex-direction:column;gap:8px">
+   <div class="row2" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b style="font-size:15px;display:block">${esc(x.n)}</b><div class="sub" style="font-size:12px;margin-top:2px">${esc(x.amc || '')}${x.asset && x.asset.toLowerCase() !== x.kind.toLowerCase() ? ' · ' + esc(x.asset) : ''}${x.risk ? ' · ' + esc(x.risk) : ''}</div></div>
+    <span class="pill" style="background:${col}22;color:${col}">${esc(x.kind)}</span></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:13px"><span class="pill" style="background:${x.st === 'shut' ? 'var(--line2)' : hot ? 'var(--lossbg)' : 'var(--pri2)'};color:${x.st === 'shut' ? 'var(--mute)' : hot ? 'var(--loss)' : 'var(--pri)'};font-size:12px">${nfoWhen(x)}</span><span class="sub">${fd(x.open)} → ${fd(x.close)}</span>${x.min ? `<span class="sub">· min ${inr(x.min)}</span>` : ''}</div>
+   ${fit.map(f => `<div style="font-size:12.5px;line-height:1.4;padding:8px 10px;border-radius:10px;background:${f[0] === 'warn' ? 'var(--warnbg)' : 'var(--soft, var(--line2))'};color:${f[0] === 'warn' ? 'var(--warn)' : 'var(--ink2)'}">${esc(f[1])}</div>`).join('')}
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${x.st !== 'shut' ? `<button class="chip ${rem ? 'on' : ''}" data-a="nfoRem" data-p="${esc(x.k)}" style="height:34px;display:flex;align-items:center;gap:6px">${ic('bell', 'currentColor', 15)}${rem ? 'Reminder on' : 'Remind me'}</button>` : ''}
+    ${x.u ? `<a class="chip" href="${esc(x.u)}" style="height:34px;display:flex;align-items:center;text-decoration:none;color:var(--ink)">Details</a>` : ''}
+    <a class="chip" href="https://www.google.com/search?q=${q}+scheme+information+document" style="height:34px;display:flex;align-items:center;text-decoration:none;color:var(--ink)">Fund document</a>
+    <a class="chip" href="https://news.google.com/search?q=${q}&hl=en-IN&gl=IN&ceid=IN:en" style="height:34px;display:flex;align-items:center;text-decoration:none;color:var(--ink)">News</a></div>
+  </section>`;
+}
+function vNfo() {
+  const L = nfoList(), t = V.ui.nt || 'open', kf = V.ui.nk || 'all';
+  const groups = {all: () => true, eq: x => ['Equity', 'ELSS', 'Thematic'].includes(x.kind), ix: x => ['Index fund', 'ETF', 'Fund of funds'].includes(x.kind), hy: x => x.kind === 'Hybrid', debt: x => /Debt|Arbitrage/.test(x.kind), sif: x => x.kind === 'SIF'};
+  const by = s => L.filter(x => x.st === s), cnt = {open: by('open').length, up: by('up').length, shut: by('shut').length};
+  const shown = by(t).filter(groups[kf] || groups.all);
+  const at = Math.max(ENG && ENG.nfo && ENG.nfo.at ? Date.parse(ENG.nfo.at) : 0, S.nfoLive ? S.nfoLive.at : 0);
+  const news = (ENG && ENG.nfo && ENG.nfo.news) || [];
+  return backHeader('New fund offers', at ? 'Updated ' + fd(iso(new Date(at))) + ' ' + new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : 'Mutual fund NFOs open and coming soon') + `<div class="wrap">
+  <div class="seg" style="grid-template-columns:repeat(3,1fr)">${[['open', 'Open now'], ['up', 'Upcoming'], ['shut', 'Just closed']].map(s => `<button data-a="ui" data-k="nt" data-v="${s[0]}" class="${t === s[0] ? 'on' : ''}">${s[1]} (${cnt[s[0]]})</button>`).join('')}</div>
+  <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">${[['all', 'All'], ['eq', 'Equity'], ['ix', 'Index & ETF'], ['hy', 'Hybrid'], ['debt', 'Debt'], ['sif', 'SIF']].map(k => `<button class="chip ${kf === k[0] ? 'on' : ''}" data-a="ui" data-k="nk" data-v="${k[0]}" style="height:34px;flex:none">${k[1]}</button>`).join('')}</div>
+  ${NATIVE ? `<button class="btn sec" data-a="nfoFetch" ${NFO.busy ? 'disabled' : ''}>${NFO.busy ? 'Checking NFO websites…' : 'Check for new NFOs now'}</button>` : ''}
+  ${NFO.msg ? `<div class="note">${esc(NFO.msg)}</div>` : ''}
+  ${shown.length ? shown.map(nfoCard).join('') : `<div class="empty"><b>${L.length ? 'Nothing here' : 'No NFO list yet'}</b><div class="note" style="margin-top:6px">${L.length ? 'Try another tab or filter.' : (NATIVE ? 'Tap "Check for new NFOs now". ' : '') + 'The research engine also collects NFOs every weekday evening.'}</div></div>`}
+  <details class="card"><summary style="cursor:pointer;font-weight:700">Before you invest in an NFO</summary><div class="note" style="margin-top:8px;line-height:1.5">• A new fund has no track record. An existing fund in the same category usually lets you see how the manager did in good and bad years.<br>• The ₹10 NFO price is not "cheap": units are priced at ₹10 because the fund is new, and value comes only from what the fund later buys.<br>• Good reasons to consider one: a new index or strategy you cannot get elsewhere, or a fixed-term debt plan whose rate beats your FD.<br>• Thematic and sector funds are risky: keep them small.<br>• Open-ended funds stay open after the NFO, so there is no rush to buy during the offer.</div></details>
+  ${news.length ? `<section class="card tight"><div class="row2" style="padding:12px 0 4px"><h2>NFOs in the news</h2></div>${news.slice(0, 8).map(nw => `<a href="${esc(nw.u)}" class="li" style="color:var(--ink);display:flex;gap:10px;align-items:flex-start;text-decoration:none"><div style="min-width:0"><div class="t" style="white-space:normal">${esc(nw.t)}</div><div class="d">${esc(nw.src || '')} · ${fd(nw.d)}</div></div></a>`).join('')}</section>` : ''}
+  <div class="note">Lists come from Anand Rathi and HDFC Securities NFO pages and can change. Information only, not a recommendation.</div>
+  </div>`;
+}
+Object.assign(VIEWS, {nfo: vNfo});
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="nfoRem"],[data-a="nfoFetch"]'); if (!el) return;
+  if (el.dataset.a === 'nfoFetch') return nfoFetch(false);
+  const k = el.dataset.p, x = nfoList().find(y => y.k === k); S.nfoRem = S.nfoRem || {};
+  if (S.nfoRem[k]) { delete S.nfoRem[k]; toast('Reminder off'); }
+  else if (x) { S.nfoRem[k] = {n: x.n, amc: x.amc, open: x.open, close: x.close, kind: x.kind, min: x.min, u: x.u}; toast(x.st === 'up' ? 'We\'ll remind you when it opens and the day before it closes' : 'We\'ll remind you the day before it closes'); }
+  save(); render();
+});
+/* reminders → phone notifications + events calendar */
+const _alertSpec15 = alertSpec;
+alertSpec = function () {
+  const s = _alertSpec15();
+  for (const [k, r] of Object.entries(S.nfoRem || {})) {
+    if (r.open > todayIso) s.dates.push({id: 'nfoO:' + k + ':' + r.open, d: r.open, title: 'NFO opens today', body: r.n + ' is open until ' + fd(r.close) + (r.min ? ' · min ' + inr(r.min) : ''), open: 'nfo'});
+    if (r.close >= todayIso) s.dates.push({id: 'nfoC:' + k + ':' + r.close, d: addD(r.close, -1) < todayIso ? todayIso : addD(r.close, -1), title: r.close === todayIso ? 'NFO closes today' : 'NFO closes tomorrow', body: r.n + ' · last day ' + fd(r.close), open: 'nfo'});
+  }
+  return s;
+};
+const _allEvents15 = allEvents;
+allEvents = function () {
+  const L = _allEvents15();
+  for (const r of Object.values(S.nfoRem || {})) { if (r.open >= todayIso) L.push({d: r.open, type: 'NFO opens', title: r.n, sub: (r.amc || '') + (r.min ? ' · min ' + inr(r.min) : ''), hid: null, kind: 'money', od: false}); L.push({d: r.close, type: 'NFO closes', title: r.n, sub: 'Last day to apply', hid: null, kind: 'money', od: false}); }
+  return L.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+};
+const _onNotifOpen15 = window.onNotifOpen;
+window.onNotifOpen = v => { if (String(v || '').split(':')[0] === 'nfo') { V.stack = []; V.ui = {}; V.view = 'more'; go('nfo'); return; } _onNotifOpen15(v); };
+/* More menu entry + home card */
+const _vMore15 = vMore;
+VIEWS.more = vMore = function () {
+  const h = _vMore15(), L = nfoList(), o = L.filter(x => x.st === 'open').length, u = L.filter(x => x.st === 'up').length;
+  const row = `<button data-a="go" data-v="nfo" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:12px;padding:14px 0;text-align:left;cursor:pointer"><span style="width:40px;height:40px;border-radius:12px;background:#FDEBD3;display:flex;align-items:center;justify-content:center;flex:none">${ic('nfo', '#B45309', 20)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;color:var(--ink)">New fund offers (NFO)</b><span class="sub" style="font-size:12.5px">${L.length ? o + ' open now · ' + u + ' upcoming' : 'Mutual fund NFOs, dates and fit with your portfolio'}</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
+  const i = h.indexOf('data-v="advisor"'); if (i < 0) return h;
+  const s = h.lastIndexOf('<button', i); return h.slice(0, s) + row + h.slice(s);
+};
+const _vHome15 = VIEWS.home;
+VIEWS.home = vHome = function () {
+  const h = _vHome15.apply(this, arguments);
+  if (S.nfoHome === false) return h;
+  const L = nfoList().filter(x => x.st !== 'shut'); if (!L.length) return h;
+  const o = L.filter(x => x.st === 'open'), wk = o.filter(x => days(TODAY, pd(x.close)) <= 3).length, rem = L.filter(x => (S.nfoRem || {})[x.k]).length;
+  const card = `<button class="card" data-a="go" data-v="nfo" style="text-align:left;cursor:pointer;display:flex;align-items:center;gap:12px"><span style="width:42px;height:42px;border-radius:12px;background:#FDEBD3;display:flex;align-items:center;justify-content:center;flex:none">${ic('nfo', '#B45309', 21)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;color:var(--ink)">New fund offers</b><span class="sub" style="font-size:12.5px">${o.length} open now${wk ? ' · ' + wk + ' closing in 3 days' : ''}${L.length - o.length ? ' · ' + (L.length - o.length) + ' upcoming' : ''}${rem ? ' · ' + rem + ' reminder' + (rem > 1 ? 's' : '') : ''}</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap');
+  if (!w || w.children.length < 2) return h;
+  const kids = [...w.children], pos = Math.min(kids.length - 1, 3); kids[pos].insertAdjacentHTML('beforebegin', card);
+  return d.innerHTML;
+};
+/* refresh from the phone once a day */
+setTimeout(() => { if (NATIVE && (!S.nfoLive || Date.now() - S.nfoLive.at > 20 * 3600e3)) nfoFetch(true); }, 6000);
 
 autoSnapshot();
 applyTheme();
