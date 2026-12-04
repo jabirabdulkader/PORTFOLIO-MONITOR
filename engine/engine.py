@@ -965,6 +965,191 @@ def fd_rates():
     return cur
 
 # ---------------------------------------------------------------- main
+
+# ---------------------------------------------------------------- NFO (new fund offers)
+NFO_SRC = [('anandrathi', 'https://anandrathi.com/nfo'), ('anandrathi', 'https://anandrathi.com/nfo?page=2'),
+           ('anandrathi', 'https://anandrathi.com/nfo?page=3'),
+           ('hdfcsec', 'https://www.hdfcsec.com/market/mutual-fund/new-fund-offer-nfo'),
+           ('choice', 'https://choiceindia.com/nfo')]
+AMCS = ['Aditya Birla Sun Life', 'Axis', 'Bajaj Finserv', 'Bandhan', 'Bank of India', 'Baroda BNP Paribas', 'Canara Robeco',
+        'DSP', 'Edelweiss', 'Franklin', 'Groww', 'HDFC', 'HSBC', 'Helios', 'ICICI Prudential', 'Invesco', 'ITI', 'JM',
+        'JioBlackRock', 'Kotak', 'LIC', 'Mahindra Manulife', 'Mirae Asset', 'Motilal Oswal', 'Navi', 'Nippon India',
+        'NJ', 'Old Bridge', 'PGIM India', 'PPFAS', 'Parag Parikh', 'Quant', 'Quantum', 'Samco', 'SBI', 'Shriram',
+        'Sundaram', 'Tata', 'Taurus', 'TRUSTMF', 'Trust', 'Union', 'UTI', 'WhiteOak', 'Zerodha', 'Unifi', 'Abakkus',
+        'Capitalmind', 'Choice', 'Angel One', 'The Wealth Company', 'AlphaGrep', 'Altiva', 'Numa', '360 ONE', 'Wealth Company']
+MONS = {m: i + 1 for i, m in enumerate(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'])}
+NFO_NAME = re.compile(r'\b(fund|etf|fof|plan|series|scheme|long[- ]short)\b', re.I)
+NFO_BAD = re.compile(r'^(?:asset|category|plan|type|scheme type|risk)\s*:|open date|close date|fund name|nfos?\b|invest now|min\.? invest|scheme information|what is|how to|mutual funds?$', re.I)
+
+
+def nfo_date(s):
+    m = re.search(r'\b(\d{1,2})[\s\-/]+([A-Za-z]{3,9})[,\s\-/]+(\d{4})\b', s)
+    if m:
+        d, mo, y = int(m.group(1)), MONS.get(m.group(2)[:3].lower()), int(m.group(3))
+    else:
+        m = re.search(r'\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b', s)
+        if not m:
+            return None
+        mo, d, y = MONS.get(m.group(1)[:3].lower()), int(m.group(2)), int(m.group(3))
+    try:
+        return dt.date(y, mo, d) if mo else None
+    except Exception:
+        return None
+
+
+def nfo_base(n):
+    n = html.unescape(n).replace('–', '-').strip()
+    n = re.sub(r'\(\s*\.\.\.?\s*$|\.\.\.$', '', n)
+    n = re.sub(r'\s*-\s*(regular|reg|direct|dir)\b.*$', '', n, flags=re.I)
+    n = re.sub(r'\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)', '', n, flags=re.I)
+    n = re.sub(r'\b(regular|direct)\s+plan\b.*$', '', n, flags=re.I)
+    n = re.sub(r'\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$', '', n, flags=re.I)
+    n = re.sub(r'\s+(growth|idcw|regular|direct|reg|ri|option)\s*$', '', n, flags=re.I)
+    return re.sub(r'\s{2,}', ' ', n).strip(' -(')
+
+
+def nfo_kind(n, asset=''):
+    s = (n + ' ' + asset).lower()
+    rules = [(r'long[- ]short|\bsif\b', 'SIF'), (r'fixed maturity|\bfmp\b|interval|crisil-ibx|target maturity|\bsdl\b', 'Debt - fixed term'),
+             (r'fund of fund|\bfof\b', 'Fund of funds'), (r'\betf\b', 'ETF'), (r'arbitrage', 'Arbitrage'),
+             (r'liquid|overnight|money market|duration|bond|gilt|debt|credit|floater|banking and psu|banking & psu', 'Debt'),
+             (r'balanced advantage|dynamic asset|asset allocat|multi asset|hybrid|equity savings', 'Hybrid'),
+             (r'index fund|\bindex\b|nifty|sensex|bse ', 'Index fund'),
+             (r'defen[cs]e|consumption|pharma|health|bank|financial services|infra|manufactur|energy|realty|auto|it\b|technology|digital|business cycle|thematic|psu|mnc|esg|innovation|transport|logistics|tourism|commodit|chemical|metal|capital market', 'Thematic'),
+             (r'elss|tax saver', 'ELSS'), (r'large|mid|small|flexi|multi cap|focused|value|contra|dividend yield|equity', 'Equity')]
+    for rx, k in rules:
+        if re.search(rx, s):
+            return k
+    return 'Other'
+
+
+def nfo_amc(n):
+    nl = n.lower()
+    best = ''
+    for a in AMCS:
+        if nl.startswith(a.lower()) and len(a) > len(best):
+            best = a
+    return best or n.split(' ')[0]
+
+
+def nfo_cells(txt):
+    txt = re.sub(r'(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>', ' ', txt)
+    txt = re.sub(r'<[^>]+>', '|', txt)
+    return [c for c in (re.sub(r'\s+', ' ', html.unescape(x)).strip() for x in txt.split('|')) if c]
+
+
+def nfo_from_cells(cells, src, url):
+    out = []
+    i, n = 0, len(cells)
+    while i < n:
+        c = cells[i]
+        if 8 <= len(c) <= 150 and NFO_NAME.search(c) and not NFO_BAD.search(c) and not nfo_date(c):
+            ds, mn, asset, risk = [], None, '', ''
+            j = i + 1
+            while j < min(n, i + 14):
+                x = cells[j]
+                if NFO_NAME.search(x) and not NFO_BAD.search(x) and len(x) >= 8 and not nfo_date(x) and len(ds) >= 2:
+                    break
+                d = nfo_date(x)
+                if d and len(ds) < 2:
+                    ds.append(d)
+                m = re.search(r'(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(lakh|lac|cr)?', x, re.I)
+                if m and mn is None:
+                    v = float(m.group(1).replace(',', ''))
+                    mn = v * (1e5 if (m.group(2) or '').lower() in ('lakh', 'lac') else 1e7 if (m.group(2) or '').lower() == 'cr' else 1)
+                ma = re.match(r'^(?:asset|category|plan|type)\s*:?\s*(.*)$', x, re.I)
+                if ma:
+                    asset = ma.group(1) or (cells[j + 1] if j + 1 < n else '')
+                if 'risk' in x.lower() and len(x) < 40:
+                    risk = x
+                j += 1
+            if len(ds) == 2 and ds[1] >= ds[0] and (ds[1] - ds[0]).days <= 60:
+                out.append({'raw': c, 'open': ds[0], 'close': ds[1], 'min': mn, 'asset': asset[:40], 'risk': risk, 'src': src, 'u': url})
+                i = j
+                continue
+        i += 1
+    return out
+
+
+def nfo_from_json(obj, src, url, out):
+    if isinstance(obj, dict):
+        keys = {k.lower(): k for k in obj}
+        nk = next((keys[k] for k in keys if k in ('schemename', 'scheme_name', 'fundname', 'fund_name', 'name', 'nfoname', 'title')), None)
+        ok = next((keys[k] for k in keys if ('open' in k or 'start' in k) and 'date' in k), None)
+        ck = next((keys[k] for k in keys if ('close' in k or re.search(r'(?<!p)end', k)) and 'date' in k), None)
+        if nk and ok and ck and isinstance(obj[nk], str):
+            o, c = nfo_date(str(obj[ok])) or pdate(str(obj[ok])), nfo_date(str(obj[ck])) or pdate(str(obj[ck]))
+            if o and c:
+                mk = next((keys[k] for k in keys if 'min' in k and ('inv' in k or 'amt' in k or 'amount' in k)), None)
+                out.append({'raw': obj[nk], 'open': o, 'close': c, 'min': fnum(obj.get(mk)) if mk else None,
+                            'asset': str(obj.get(next((keys[k] for k in keys if k in ('category', 'assetclass', 'asset_class', 'subcategory')), ''), '') or '')[:40],
+                            'risk': str(obj.get(keys.get('risk', ''), '') or obj.get(keys.get('riskometer', ''), '') or '')[:30], 'src': src, 'u': url})
+        for v in obj.values():
+            nfo_from_json(v, src, url, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            nfo_from_json(v, src, url, out)
+
+
+def nfos():
+    prev = jload(CACHE / 'nfo.json', {'items': []})
+    rows, used = [], {}
+    for src, url in NFO_SRC:
+        try:
+            r = get(url, tries=2, timeout=25)
+            t = r.text
+            got = []
+            for m in re.finditer(r'<script[^>]*(?:__NEXT_DATA__|application/(?:ld\+)?json)[^>]*>(.*?)</script>', t, re.S):
+                try:
+                    nfo_from_json(json.loads(m.group(1)), src, url, got)
+                except Exception:
+                    pass
+            got += nfo_from_cells(nfo_cells(t), src, url)
+            used[url] = len(got)
+            rows += got
+        except Exception as e:
+            used[url] = type(e).__name__
+    log('nfo sources:', used)
+    items = {}
+    for it in prev.get('items', []):
+        items[it['k']] = it
+    for r in rows:
+        b = nfo_base(r['raw'])
+        if len(b) < 6:
+            continue
+        k = re.sub(r'[^a-z0-9]', '', b.lower())
+        o, c = str(r['open']), str(r['close'])
+        e = items.get(k)
+        if e is None:
+            e = items[k] = {'k': k, 'n': b, 'amc': nfo_amc(b), 'open': o, 'close': c, 'min': r['min'], 'kind': nfo_kind(b, r['asset']),
+                            'asset': r['asset'], 'risk': r['risk'], 'src': r['src'], 'u': r['u'], 'first': str(TODAY)}
+        else:
+            if len(b) > len(e['n']) and not b.endswith('...'):
+                e['n'] = b
+            if e.get('seen') == str(TODAY):
+                e['open'], e['close'] = min(e['open'], o), max(e['close'], c)
+            else:
+                e['open'], e['close'] = o, c
+            if r['min'] and (not e.get('min') or r['min'] < e['min']):
+                e['min'] = r['min']
+            e['asset'] = e.get('asset') or r['asset']
+            e['risk'] = e.get('risk') or r['risk']
+            if e['kind'] == 'Other':
+                e['kind'] = nfo_kind(b, r['asset'])
+        e['seen'] = str(TODAY)
+    keep = [v for v in items.values() if v['close'] >= str(TODAY - dt.timedelta(days=21)) and v['open'] <= str(TODAY + dt.timedelta(days=60))]
+    keep.sort(key=lambda v: (v['close'], v['n']))
+    news = []
+    try:
+        news = google_news('NFO mutual fund new fund offer opens', keep_days=10, limit=10)
+    except Exception:
+        pass
+    jsave(CACHE / 'nfo.json', {'items': keep})
+    STATUS['nfo'] = len([v for v in keep if v['close'] >= str(TODAY)])
+    return {'at': NOW.isoformat(), 'items': [{x: v.get(x) for x in ('n', 'amc', 'open', 'close', 'min', 'kind', 'asset', 'risk', 'src', 'u', 'first')} for v in keep],
+            'news': news, 'src': {k: v for k, v in used.items()}}
+
+
 def main():
     watch_st, watch_mf = load_watch()
     U = load_universe()
@@ -1126,6 +1311,11 @@ def main():
         fd = fd_rates()
     except Exception as e:
         log('fd rates failed:', type(e).__name__)
+    nfo = {}
+    try:
+        nfo = nfos()
+    except Exception as e:
+        log('nfo failed:', type(e).__name__, e)
 
     ix = {}
     if nifty is not None:
@@ -1135,7 +1325,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 
