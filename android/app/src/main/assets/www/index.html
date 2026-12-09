@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="149">
+<meta name="app-build" content="150">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3547,6 +3547,95 @@ VIEWS.more = vMore = function () {
   const row = `<button data-a="go" data-v="best" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:12px;padding:14px 0;text-align:left;cursor:pointer"><span style="width:40px;height:40px;border-radius:12px;background:#FDEBD3;display:flex;align-items:center;justify-content:center;flex:none">${ic('trophy', '#B45309', 20)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;color:var(--ink)">Top performers</b><span class="sub" style="font-size:12.5px">Best mutual funds and stocks right now</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
   const i = h.indexOf('data-v="nfo"'); if (i < 0) return h; const s = h.lastIndexOf('<button', i); return h.slice(0, s) + row + h.slice(s);
 };
+
+/* ======================= v1.7 All features on Home ======================= */
+const FEAT = [
+  ['Invest ideas', [['best', 'trophy', '#FDEBD3', '#B45309', 'Top performers'], ['nfo', 'nfo', '#FDEBD3', '#B45309', 'New fund offers'], ['advisor', 'compass', 'var(--pri2)', 'var(--pri)', 'Rebalance advisor'], ['ai', 'spark', '#EFE9FB', '#4B3BB5', 'Advice']]],
+  ['My money', [['holdings', 'pie', 'var(--pri2)', 'var(--pri)', 'Holdings'], ['xray', 'layers', 'var(--pri2)', 'var(--pri)', 'Portfolio X-ray'], ['reports', 'chart', 'var(--bluebg)', '#1E3A8A', 'Reports'], ['activity', 'swap', 'var(--bluebg)', '#1E3A8A', 'Activity'],
+    ['income', 'coin', 'var(--pri2)', '#0B5D4F', 'Income & P&L'], ['loans', 'car', 'var(--bluebg)', '#1E3A8A', 'Loans']]],
+  ['Plan & track', [['plan', 'target', 'var(--warnbg)', 'var(--warn)', 'Planning'], ['events', 'cal', 'var(--bluebg)', '#1E3A8A', 'Events calendar'], ['mrep', 'file', 'var(--pri2)', 'var(--pri)', 'Monthly report'], ['notif', 'bell', 'var(--warnbg)', 'var(--warn)', 'Alerts']]],
+  ['Tools', [['cas', 'upload', 'var(--bluebg)', '#1E3A8A', 'Import CAS'], ['engine', 'radar', '#EFE9FB', '#4B3BB5', 'Research engine'], ['settings', 'grid', 'var(--warnbg)', 'var(--warn)', 'Targets'], ['homeEdit', 'grid', '#EFE9FB', '#4B3BB5', 'Customise Home']]]];
+let featBadge = function (v) {
+  try {
+    if (v === 'nfo') { const n = nfoList().filter(x => x.st === 'open').length; return n ? n + ' open' : ''; }
+    if (v === 'events') { const lim = addD(todayIso, 7), n = allEvents().filter(e => e.d >= todayIso && e.d <= lim).length; return n ? n + ' this week' : ''; }
+    if (v === 'holdings') { const n = calcAll().act.length; return n ? String(n) : ''; }
+    if (v === 'loans') { const n = (S.loans || []).filter(l => !l.closed).length; return n ? String(n) : ''; }
+  } catch (e) { }
+  return '';
+}
+function featGrid() {
+  if (S.featHome === false) return '';
+  return `<section class="card"><div class="row2" style="margin-bottom:4px"><h2>All features</h2><span class="sub" style="font-size:12px">Tap to open</span></div>
+   ${FEAT.map(([g, items]) => `<div class="sub" style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:12px 0 8px">${g}</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px 6px">${items.map(([v, icn, bg, col, l]) => { const b = featBadge(v);
+      return `<button data-a="feat" data-v="${v}" style="background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;position:relative;min-width:0">
+        <span style="width:50px;height:50px;border-radius:15px;background:${bg};display:flex;align-items:center;justify-content:center">${ic(icn, col, 23)}</span>
+        ${b ? `<span style="position:absolute;top:-6px;left:50%;margin-left:10px;background:var(--loss);color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:9px;white-space:nowrap">${esc(b)}</span>` : ''}
+        <span style="font-size:11.5px;line-height:1.25;color:var(--ink);text-align:center">${esc(l)}</span></button>`; }).join('')}</div>`).join('')}</section>`;
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="feat"]'); if (!el) return; e.stopPropagation();
+  go(el.dataset.v);
+}, true);
+const _vHome17 = VIEWS.home;
+VIEWS.home = vHome = function () {
+  const h = _vHome17.apply(this, arguments), g = featGrid(); if (!g) return h;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return h;
+  const kids = [...w.children]; kids[Math.min(1, kids.length - 1)].insertAdjacentHTML('beforebegin', g);
+  return d.innerHTML;
+};
+
+/* ---- v1.7 Clean Home: only net worth + All features; other cards move to their own screens ---- */
+const HOME_MOVE = {holdings: ['Prices auto-update', 'Top performers'], reports: ['My XIRR'], advisor: ['Rebalance check', 'Allocation vs target'], events: ['Next 7 days', 'Upcoming maturity']};
+const HOME_KEEP = ['All features', 'Jabir Abdulkader'];
+let HOME_SEC_CACHE = null;
+function homeSecs() { // render the full Home once and keep its sections, so other screens can show them
+  if (HOME_SEC_CACHE && HOME_SEC_CACHE.t === RENDER_N) return HOME_SEC_CACHE.m;
+  const keep = S.featHome; S.featHome = false; let h = '';
+  const v = V.view; V.view = 'home'; try { h = _vHome17(); } catch (e) { } V.view = v; S.featHome = keep;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'), m = {};
+  if (w) [...w.children].forEach(el => { m[secKey(el)] = el.outerHTML; });
+  HOME_SEC_CACHE = {t: RENDER_N, m}; return m;
+}
+let RENDER_N = 0;
+const _render17 = render; render = function () { RENDER_N++; return _render17.apply(this, arguments); };
+const _vHome17b = VIEWS.home;
+VIEWS.home = vHome = function () {
+  const h = _vHome17b.apply(this, arguments);
+  if (S.homeFull) return h;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w) return h;
+  [...w.children].forEach((el, i) => { if (i === 0) return; const k = secKey(el); if (!HOME_KEEP.some(p => k.startsWith(p))) el.remove(); });
+  return d.innerHTML;
+};
+for (const [view, keys] of Object.entries(HOME_MOVE)) {
+  const orig = VIEWS[view]; if (!orig) continue;
+  VIEWS[view] = function () {
+    const h = orig.apply(this, arguments); if (S.homeFull || V.p && view !== 'holdings') return h;
+    const m = homeSecs(), add = keys.map(p => Object.entries(m).find(([k]) => k.startsWith(p))).filter(Boolean).map(x => x[1]).join('');
+    if (!add) return h;
+    const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w) return h;
+    const kids = [...w.children];
+    const after = view === 'holdings' ? kids.find(el => secKey(el).startsWith('All holdings')) || kids[0] : view === 'advisor' ? null : kids[0];
+    if (after) after.insertAdjacentHTML('afterend', add); else w.insertAdjacentHTML('afterbegin', add);
+    return d.innerHTML;
+  };
+}
+/* events badge also counts overdue items */
+const _featBadge17 = featBadge;
+featBadge = function (v) {
+  if (v === 'events') try { const L = allEvents(), od = L.filter(e => e.od).length, lim = addD(todayIso, 7), n = L.filter(e => e.d >= todayIso && e.d <= lim).length; return od ? od + ' overdue' : n ? n + ' this week' : ''; } catch (e) { }
+  return _featBadge17(v);
+};
+/* Customise Home: switch between the clean Home and the full Home */
+const _vHomeEdit17 = VIEWS.homeEdit;
+VIEWS.homeEdit = function () {
+  const h = _vHomeEdit17.apply(this, arguments);
+  const card = `<section class="card"><div class="row2"><div style="min-width:0"><b>Home layout</b><div class="sub" style="font-size:12.5px;margin-top:2px">${S.homeFull ? 'Full: every card on Home' : 'Clean: net worth and All features. Other cards are inside their screens.'}</div></div></div>
+   <div class="seg" style="grid-template-columns:1fr 1fr;margin-top:10px"><button data-a="homeMode" data-v="clean" class="${S.homeFull ? '' : 'on'}">Clean</button><button data-a="homeMode" data-v="full" class="${S.homeFull ? 'on' : ''}">Full</button></div></section>`;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w) return h; w.insertAdjacentHTML('afterbegin', card); return d.innerHTML;
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-a="homeMode"]'); if (!el) return; e.stopPropagation(); S.homeFull = el.dataset.v === 'full'; HOME_KEYS.length = 0; save(); render(); }, true);
 
 autoSnapshot();
 applyTheme();
