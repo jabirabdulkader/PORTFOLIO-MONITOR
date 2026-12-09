@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="148">
+<meta name="app-build" content="149">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3204,13 +3204,16 @@ function nfoDate(s) {
 function nfoBase(n) {
   n = String(n).replace(/–/g, '-').trim().replace(/\(\s*\.\.\.?\s*$|\.\.\.$/, '');
   n = n.replace(/\s*-\s*(regular|reg|direct|dir)\b.*$/i, '').replace(/\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)/gi, '').replace(/\b(regular|direct)\s+plan\b.*$/i, '').replace(/[\s\-]+(idcw|growth|dividend|payout)\b.*$/i, '');
-  for (let k = 0; k < 2; k++) n = n.replace(/\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$/i, '');
+  n = n.replace(/\bBirla SL\b/i, 'Birla Sun Life').replace(/\bFMP\b/, 'Fixed Maturity Plan');
+  for (let k = 0; k < 2; k++) n = n.replace(/\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$/i, '').replace(/\s*-\s*(r|g|regul\w*|reg|dir\w*|growth)\.?\s*$/i, '');
   return n.replace(/\s{2,}/g, ' ').replace(/^[\s\-(]+|[\s\-(]+$/g, '');
 }
+const nfoJunk = n => /^(new fund offers?|fund of funds?|nfos?|mutual funds?|other open nfos?)$/i.test(n.trim()) || n.trim().split(/\s+/).length < 3;
 function nfoKind(n, asset) {
+  if (asset) { const k0 = nfoKind(n, ''); if (k0 !== 'Other') return k0; }
   const s = (n + ' ' + (asset || '')).toLowerCase();
   const R = [[/long[- ]short|\bsif\b/, 'SIF'], [/fixed maturity|\bfmp\b|interval|crisil-ibx|target maturity|\bsdl\b/, 'Debt - fixed term'], [/fund of fund|\bfof\b/, 'Fund of funds'], [/\betf\b/, 'ETF'], [/arbitrage/, 'Arbitrage'],
-    [/liquid|overnight|money market|duration|bond|gilt|debt|credit|floater|banking (and|&) psu/, 'Debt'], [/balanced advantage|dynamic asset|asset allocat|multi asset|hybrid|equity savings/, 'Hybrid'], [/index fund|\bindex\b|nifty|sensex|bse /, 'Index fund'],
+    [/liquid|overnight|money market|duration|bond|gilt|debt|credit|floater|banking (and|&) psu/, 'Debt'], [/balanced advantage|dynamic asset|asset allocat|multi asset|hybrid|equity savings|life cycle|retirement/, 'Hybrid'], [/index fund|\bindex\b|nifty|sensex|bse /, 'Index fund'],
     [/defen[cs]e|consumption|pharma|health|bank|financial services|infra|manufactur|energy|realty|auto|\bit\b|technology|digital|business cycle|thematic|psu|mnc|esg|innovation|transport|logistics|tourism|commodit|chemical|metal|capital market/, 'Thematic'],
     [/elss|tax saver/, 'ELSS'], [/large|mid|small|flexi|multi cap|focused|value|contra|dividend yield|equity/, 'Equity']];
   for (const [rx, k] of R) if (rx.test(s)) return k; return 'Other';
@@ -3245,7 +3248,7 @@ async function nfoFetch(quiet) {
   for (const u of NFO_SRC) { try { const h = await nget(u); const r = nfoParse(h, /hdfc/.test(u) ? 'HDFC Securities' : 'Anand Rathi').map(x => ({...x, u})); if (r.length) ok++; rows.push(...r); } catch (e) { } }
   const map = {};
   for (const r of rows) {
-    const n = nfoBase(r.raw); if (n.length < 6) continue; const k = nfoKey(n);
+    const n = nfoBase(r.raw); if (n.length < 6 || nfoJunk(n)) continue; const k = nfoKey(n);
     const e = map[k] || (map[k] = {n, amc: nfoAmc(n), open: r.open, close: r.close, min: r.min, kind: nfoKind(n, r.asset), asset: r.asset, src: r.src, u: r.u});
     if (r.open < e.open) e.open = r.open; if (r.close > e.close) e.close = r.close; if (r.min && (!e.min || r.min < e.min)) e.min = r.min; if (!e.asset) e.asset = r.asset;
   }
@@ -3258,8 +3261,8 @@ async function nfoFetch(quiet) {
 function nfoList() {
   const m = {}, lo = addD(todayIso, -21);
   const add = (x, from) => { if (!x || !x.n || !x.close) return; const k = nfoKey(x.n); m[k] = Object.assign({}, m[k] || {}, x, {k, from}); };
-  for (const x of (ENG && ENG.nfo && ENG.nfo.items) || []) add({...x, n: nfoBase(x.n), min: x.min >= 100 ? x.min : null}, 'engine');
-  for (const x of (S.nfoLive && S.nfoLive.items) || []) add(x, 'phone');
+  for (const x of (ENG && ENG.nfo && ENG.nfo.items) || []) { const n = nfoBase(x.n); if (nfoJunk(n)) continue; const k0 = nfoKind(n, ''); add({...x, n, kind: k0 !== 'Other' ? k0 : x.kind, min: x.min >= 100 ? x.min : null}, 'engine'); }
+  for (const x of (S.nfoLive && S.nfoLive.items) || []) { const n = nfoBase(x.n); if (!nfoJunk(n)) add({...x, n}, 'phone'); }
   for (const [k, r] of Object.entries(S.nfoRem || {})) if (!m[k] && r.close >= lo) m[k] = {...r, k};
   return Object.values(m).filter(x => x.close >= lo).map(x => ({...x, st: todayIso < x.open ? 'up' : todayIso <= x.close ? 'open' : 'shut'})).sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : a.n < b.n ? -1 : 1);
 }

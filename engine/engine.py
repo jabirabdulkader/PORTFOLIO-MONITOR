@@ -1009,17 +1009,29 @@ def nfo_base(n):
     n = re.sub(r'\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)', '', n, flags=re.I)
     n = re.sub(r'\b(regular|direct)\s+plan\b.*$', '', n, flags=re.I)
     n = re.sub(r'[\s\-]+(idcw|growth|dividend|payout)\b.*$', '', n, flags=re.I)
+    n = re.sub(r'\bBirla SL\b', 'Birla Sun Life', n, flags=re.I)
+    n = re.sub(r'\bFMP\b', 'Fixed Maturity Plan', n)
+    for _ in range(2):
+        n = re.sub(r'\s*-\s*(r|g|regul\w*|reg|dir\w*|growth)\.?\s*$', '', n, flags=re.I)
     n = re.sub(r'\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$', '', n, flags=re.I)
     n = re.sub(r'\s+(growth|idcw|regular|direct|reg|ri|option)\s*$', '', n, flags=re.I)
     return re.sub(r'\s{2,}', ' ', n).strip(' -(')
 
 
+def nfo_junk(n):
+    return bool(re.match(r'^(new fund offers?|fund of funds?|nfos?|mutual funds?|other open nfos?)$', n.strip(), re.I)) or len(n.split()) < 3
+
+
 def nfo_kind(n, asset=''):
+    if asset:
+        k = nfo_kind(n)
+        if k != 'Other':
+            return k
     s = (n + ' ' + asset).lower()
     rules = [(r'long[- ]short|\bsif\b', 'SIF'), (r'fixed maturity|\bfmp\b|interval|crisil-ibx|target maturity|\bsdl\b', 'Debt - fixed term'),
              (r'fund of fund|\bfof\b', 'Fund of funds'), (r'\betf\b', 'ETF'), (r'arbitrage', 'Arbitrage'),
              (r'liquid|overnight|money market|duration|bond|gilt|debt|credit|floater|banking and psu|banking & psu', 'Debt'),
-             (r'balanced advantage|dynamic asset|asset allocat|multi asset|hybrid|equity savings', 'Hybrid'),
+             (r'balanced advantage|dynamic asset|asset allocat|multi asset|hybrid|equity savings|life cycle|retirement', 'Hybrid'),
              (r'index fund|\bindex\b|nifty|sensex|bse ', 'Index fund'),
              (r'defen[cs]e|consumption|pharma|health|bank|financial services|infra|manufactur|energy|realty|auto|it\b|technology|digital|business cycle|thematic|psu|mnc|esg|innovation|transport|logistics|tourism|commodit|chemical|metal|capital market', 'Thematic'),
              (r'elss|tax saver', 'ELSS'), (r'large|mid|small|flexi|multi cap|focused|value|contra|dividend yield|equity', 'Equity')]
@@ -1124,6 +1136,9 @@ def nfos():
     items = {}
     for it in prev.get('items', []):
         it['n'] = nfo_base(it['n'])
+        if nfo_junk(it['n']):
+            continue
+        it['kind'] = nfo_kind(it['n'], it.get('asset') or '')
         it['k'] = re.sub(r'[^a-z0-9]', '', it['n'].lower())
         if it.get('min') is not None and it['min'] < 100:
             it['min'] = None
@@ -1134,7 +1149,7 @@ def nfos():
             items[it['k']] = it
     for r in rows:
         b = nfo_base(r['raw'])
-        if len(b) < 6:
+        if len(b) < 6 or nfo_junk(b):
             continue
         k = re.sub(r'[^a-z0-9]', '', b.lower())
         o, c = str(r['open']), str(r['close'])
