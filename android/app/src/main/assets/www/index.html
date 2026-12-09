@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="152">
+<meta name="app-build" content="153">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3761,8 +3761,16 @@ function bizCard(h) {
    <div class="sub" style="font-size:11px">Source: <a href="https://www.screener.in/company/${esc(sym)}/${b.cons ? 'consolidated/' : ''}" style="color:var(--pri)">screener.in</a> · loaded ${fd(iso(new Date(b.at)))} · strengths and weak points are computer-generated.</div></section>`;
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-a="bizRe"]'); if (!el) return; e.stopPropagation(); bizFetch(el.dataset.p, true); }, true);
-const _vMkt18 = VIEWS.mkt;
+const _vMkt18 = VIEWS.mkt, PX_TRIED = {};
 VIEWS.mkt = function () {
+  { const h0 = mkFind(V.p);
+    if (h0 && h0.price == null && h0.nav == null) {
+      const q = MK.q[h0.id] = MK.q[h0.id] || {}, hs = HIST[hkey(h0)], e = h0.sym && ENG && ENG.stocks ? ENG.stocks[h0.sym] : null;
+      if (hs && hs.length > 1) { const last = hs[hs.length - 1], prev = hs[hs.length - 2]; if (h0.code) q.nav = last[1]; else q.price = last[1]; q.prevClose = prev[1]; q.navDate = last[0]; }
+      else if (e && e.px) { q.price = e.px; if (e.chg != null) q.prevClose = e.px / (1 + e.chg / 100); }
+      Object.assign(h0, q);
+      if (NATIVE && !PX_TRIED[h0.id] && !IDEA_BUSY[h0.id]) { PX_TRIED[h0.id] = 1; setTimeout(() => ideaFetch(h0), 0); }
+    } }
   const html = _vMkt18.apply(this, arguments), h = mkFind(V.p); if (!h || !h.sym) return html;
   const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return html;
   w.children[0].insertAdjacentHTML('afterend', bizCard(h)); return d.innerHTML;
