@@ -220,7 +220,7 @@ def mom_features(c):
     lr = np.diff(np.log(p[-253:]))
     r3y = (p[-1] / p[-757]) ** (1 / 3) - 1 if n > 757 else None
     return {
-        'r12': ret(252, 21), 'r6': ret(126), 'r3m': ret(63), 'r1y': ret(252), 'r3y': r3y,
+        'r12': ret(252, 21), 'r6': ret(126), 'r3m': ret(63), 'r1y': ret(252), 'r3y': r3y, 'r1w': ret(5), 'r1m': ret(21),
         'd200': (last / sma200 - 1) if sma200 else None, 'hi': last / hi - 1,
         'vol': float(lr.std() * math.sqrt(252)) if len(lr) > 30 else None,
         'px': float(last), 'chg': float(p[-1] / p[-2] - 1) if n > 1 else None,
@@ -883,7 +883,12 @@ def fund_universe(U, name_idx, namemap):
             top.append(row)
         fu[cat] = {'n': n, 'medR1': rnd(np.median([M[c]['r1'] for c in ok if M[c]['r1'] is not None]) * 100) if ok else None,
                    'medR3': rnd(np.median([M[c]['r3'] for c in ok if M[c]['r3'] is not None]) * 100) if ok else None,
-                   'top': top}
+                   'top': top,
+                   # every fund in the category, for "best performers" lists in the app: code, name, amc, r1, r3, r5, age, score
+                   'all': [[c, re.sub(r'\s*-\s*(direct|growth).*$', '', uni[c]['n'], flags=re.I), uni[c]['amc'],
+                            rnd(M[c]['r1'] * 100 if M[c]['r1'] is not None else None), rnd(M[c]['r3'] * 100 if M[c]['r3'] is not None else None),
+                            rnd(M[c]['r5'] * 100 if M[c]['r5'] is not None else None), rnd(M[c]['age']), fr.get(c, [None, None])[1]]
+                           for c in codes]}
 
     # expense ratio, AUM and holdings for the shortlisted funds (cached for a month)
     meta = jload(CACHE / 'fund_meta.json', {})
@@ -1003,6 +1008,7 @@ def nfo_base(n):
     n = re.sub(r'\s*-\s*(regular|reg|direct|dir)\b.*$', '', n, flags=re.I)
     n = re.sub(r'\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)', '', n, flags=re.I)
     n = re.sub(r'\b(regular|direct)\s+plan\b.*$', '', n, flags=re.I)
+    n = re.sub(r'[\s\-]+(idcw|growth|dividend|payout)\b.*$', '', n, flags=re.I)
     n = re.sub(r'\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$', '', n, flags=re.I)
     n = re.sub(r'\s+(growth|idcw|regular|direct|reg|ri|option)\s*$', '', n, flags=re.I)
     return re.sub(r'\s{2,}', ' ', n).strip(' -(')
@@ -1053,10 +1059,12 @@ def nfo_from_cells(cells, src, url):
                 d = nfo_date(x)
                 if d and len(ds) < 2:
                     ds.append(d)
-                m = re.search(r'(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(lakh|lac|cr)?', x, re.I)
+                m = re.search(r'(?:₹|\brs\.?|\binr)\s*(\d[\d,]*(?:\.\d+)?)\s*(lakh|lac|cr)?', x, re.I)
                 if m and mn is None:
                     v = float(m.group(1).replace(',', ''))
-                    mn = v * (1e5 if (m.group(2) or '').lower() in ('lakh', 'lac') else 1e7 if (m.group(2) or '').lower() == 'cr' else 1)
+                    v = v * (1e5 if (m.group(2) or '').lower() in ('lakh', 'lac') else 1e7 if (m.group(2) or '').lower() == 'cr' else 1)
+                    if v >= 100:  # ignore the ₹10 offer price
+                        mn = v
                 ma = re.match(r'^(?:asset|category|plan|type)\s*:?\s*(.*)$', x, re.I)
                 if ma:
                     asset = ma.group(1) or (cells[j + 1] if j + 1 < n else '')
@@ -1104,7 +1112,10 @@ def nfos():
                     nfo_from_json(json.loads(m.group(1)), src, url, got)
                 except Exception:
                     pass
-            got += nfo_from_cells(nfo_cells(t), src, url)
+            try:
+                got += nfo_from_cells(nfo_cells(t), src, url)
+            except Exception as e:
+                log('nfo parse', url, type(e).__name__, e)
             used[url] = len(got)
             rows += got
         except Exception as e:
@@ -1112,7 +1123,15 @@ def nfos():
     log('nfo sources:', used)
     items = {}
     for it in prev.get('items', []):
-        items[it['k']] = it
+        it['n'] = nfo_base(it['n'])
+        it['k'] = re.sub(r'[^a-z0-9]', '', it['n'].lower())
+        if it.get('min') is not None and it['min'] < 100:
+            it['min'] = None
+        if it['k'] in items:
+            o = items[it['k']]
+            o['open'], o['close'] = min(o['open'], it['open']), max(o['close'], it['close'])
+        else:
+            items[it['k']] = it
     for r in rows:
         b = nfo_base(r['raw'])
         if len(b) < 6:
@@ -1190,7 +1209,8 @@ def main():
             row['mx'] = {'r1y': rnd(f['r1y'] * 100 if f.get('r1y') is not None else None),
                          'r3y': rnd(f['r3y'] * 100 if f.get('r3y') is not None else None),
                          'vol': rnd(f['vol'] * 100 if f.get('vol') is not None else None),
-                         'hi': rnd(f['hi'] * 100 if f.get('hi') is not None else None)}
+                         'hi': rnd(f['hi'] * 100 if f.get('hi') is not None else None),
+                         **{k: rnd(f[k] * 100 if f.get(k) is not None else None) for k in ('r1w', 'r1m', 'r3m', 'r6')}}
         if s in FS:
             row['f'], row['fp'] = FS[s]
         if d:

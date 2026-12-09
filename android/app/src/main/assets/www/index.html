@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="145">
+<meta name="app-build" content="148">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3203,7 +3203,7 @@ function nfoDate(s) {
 }
 function nfoBase(n) {
   n = String(n).replace(/–/g, '-').trim().replace(/\(\s*\.\.\.?\s*$|\.\.\.$/, '');
-  n = n.replace(/\s*-\s*(regular|reg|direct|dir)\b.*$/i, '').replace(/\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)/gi, '').replace(/\b(regular|direct)\s+plan\b.*$/i, '');
+  n = n.replace(/\s*-\s*(regular|reg|direct|dir)\b.*$/i, '').replace(/\((?:g|growth|idcw[^)]*|dividend[^)]*|payout[^)]*|reinvest[^)]*)\)/gi, '').replace(/\b(regular|direct)\s+plan\b.*$/i, '').replace(/[\s\-]+(idcw|growth|dividend|payout)\b.*$/i, '');
   for (let k = 0; k < 2; k++) n = n.replace(/\s+(growth|idcw|regular|direct|reg|ri|option|plan)\s*$/i, '');
   return n.replace(/\s{2,}/g, ' ').replace(/^[\s\-(]+|[\s\-(]+$/g, '');
 }
@@ -3228,8 +3228,8 @@ function nfoParse(html, src) {
         const x = cells[j];
         if (ds.length >= 2 && x.length >= 8 && NFO_NAMERX.test(x) && !NFO_BADRX.test(x) && !nfoDate(x)) break;
         const d = nfoDate(x); if (d && ds.length < 2) ds.push(d);
-        const m = /(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(lakh|lac|cr)?/i.exec(x);
-        if (m && mn == null) mn = parseFloat(m[1].replace(/,/g, '')) * (/la/i.test(m[2] || '') ? 1e5 : /cr/i.test(m[2] || '') ? 1e7 : 1);
+        const m = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*(?:\.\d+)?)\s*(lakh|lac|cr)?/i.exec(x);
+        if (m && mn == null) { const v = parseFloat(m[1].replace(/,/g, '')) * (/la/i.test(m[2] || '') ? 1e5 : /cr/i.test(m[2] || '') ? 1e7 : 1); if (v >= 100) mn = v; }
         const ma = /^(?:asset|category|plan|type)\s*:?\s*(.*)$/i.exec(x); if (ma) asset = ma[1] || cells[j + 1] || '';
       }
       if (ds.length === 2 && ds[1] >= ds[0] && days(pd(ds[0]), pd(ds[1])) <= 60) { out.push({raw: c, open: ds[0], close: ds[1], min: mn, asset: asset.slice(0, 40), src}); i = j; continue; }
@@ -3258,7 +3258,7 @@ async function nfoFetch(quiet) {
 function nfoList() {
   const m = {}, lo = addD(todayIso, -21);
   const add = (x, from) => { if (!x || !x.n || !x.close) return; const k = nfoKey(x.n); m[k] = Object.assign({}, m[k] || {}, x, {k, from}); };
-  for (const x of (ENG && ENG.nfo && ENG.nfo.items) || []) add(x, 'engine');
+  for (const x of (ENG && ENG.nfo && ENG.nfo.items) || []) add({...x, n: nfoBase(x.n), min: x.min >= 100 ? x.min : null}, 'engine');
   for (const x of (S.nfoLive && S.nfoLive.items) || []) add(x, 'phone');
   for (const [k, r] of Object.entries(S.nfoRem || {})) if (!m[k] && r.close >= lo) m[k] = {...r, k};
   return Object.values(m).filter(x => x.close >= lo).map(x => ({...x, st: todayIso < x.open ? 'up' : todayIso <= x.close ? 'open' : 'shut'})).sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : a.n < b.n ? -1 : 1);
@@ -3280,7 +3280,7 @@ function nfoFit(x) {
   if (!out.length) out.push(['info', 'New fund with no track record yet. The ₹10 price does not make it cheaper than an existing fund.']);
   return out;
 }
-function nfoCard(x) {
+let nfoCard = function (x) {
   const rem = !!(S.nfoRem || {})[x.k], col = NFO_KCOL[x.kind] || '#5B6472', fit = nfoFit(x), hot = x.st === 'open' && days(TODAY, pd(x.close)) <= 2;
   const q = encodeURIComponent(x.n + ' NFO');
   return `<section class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -3361,6 +3361,189 @@ VIEWS.home = vHome = function () {
 };
 /* refresh from the phone once a day */
 setTimeout(() => { if (NATIVE && (!S.nfoLive || Date.now() - S.nfoLive.at > 20 * 3600e3)) nfoFetch(true); }, 6000);
+
+/* ---- v1.5.1 NFO detail screen + same-category funds already in the market ---- */
+const NFO_CATMAP = [[/large\s*(&|and)\s*mid/i, 'Large & Mid Cap'], [/flexi\s*cap/i, 'Flexi Cap'], [/multi\s*cap/i, 'Multi Cap'], [/mid\s*cap/i, 'Mid Cap'], [/small\s*cap/i, 'Small Cap'], [/large\s*cap|bluechip/i, 'Large Cap'],
+  [/focused/i, 'Focused'], [/value|contra/i, 'Value / Contra'], [/elss|tax saver/i, 'ELSS (Tax Saver)'], [/balanced advantage|dynamic asset/i, 'Hybrid - Balanced Advantage'], [/multi[- ]asset/i, 'Hybrid - Multi Asset'],
+  [/aggressive hybrid|equity hybrid/i, 'Hybrid - Aggressive'], [/arbitrage/i, 'Arbitrage'], [/liquid/i, 'Debt - Liquid'], [/money market/i, 'Debt - Money Market'], [/short duration|ultra short/i, 'Debt - Short Duration'],
+  [/corporate bond/i, 'Debt - Corporate Bond'], [/banking\s*(&|and)\s*psu/i, 'Debt - Banking & PSU'], [/gilt/i, 'Debt - Gilt']];
+const NFO_THEMES = ['business cycle', 'defence', 'consumption', 'pharma', 'healthcare', 'health', 'banking', 'financial services', 'infrastructure', 'manufacturing', 'energy', 'realty', 'automotive', 'auto', 'technology', 'digital', 'psu', 'mnc', 'esg', 'innovation', 'transportation', 'logistics', 'tourism', 'commodities', 'chemical', 'metal', 'capital market', 'momentum', 'quality', 'low volatility', 'alpha', 'silver', 'gold', 'housing', 'rural', 'export', 'services', 'conglomerate', 'dividend yield', 'equal weight', 'ev ', 'internet', 'crisil-ibx', 'fixed maturity', 'long-short', 'long short'];
+function nfoCatOf(x) {
+  if (x.kind === 'Index fund' || x.kind === 'ETF' || x.kind === 'Thematic' || x.kind === 'SIF' || /fixed/.test(x.kind)) return null;
+  if (x.kind === 'Fund of funds' && /gold|silver/i.test(x.n)) return 'Gold / Silver FoF';
+  const r = NFO_CATMAP.find(([rx]) => rx.test(x.n + ' ' + (x.asset || ''))); return r ? r[1] : null;
+}
+function nfoQuery(x) {
+  const ix = /(nifty|sensex|bse|crisil)[a-z0-9 &:\-]*?(?=\s+(index|etf|fund)\b)/i.exec(x.n); if (ix) return ix[0].trim();
+  const l = x.n.toLowerCase(), t = NFO_THEMES.find(w => l.includes(w)); if (t) return t.trim();
+  return x.n.replace(new RegExp('^' + (x.amc || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').replace(/\b(fund|of|funds|index|etf|plan|scheme|series|the|india|indian)\b/gi, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
+}
+const NFOP = {};
+function navRet(d, yrs) { // d newest first, [{date:'dd-mm-yyyy', nav}]
+  if (!d.length) return null; const last = pd(ddmmyyyy(d[0].date)), tgt = new Date(last); tgt.setFullYear(tgt.getFullYear() - yrs);
+  const old = d.find(r => pd(ddmmyyyy(r.date)) <= tgt); if (!old) return null; const a = parseFloat(old.nav), b = parseFloat(d[0].nav); if (!(a > 0 && b > 0)) return null;
+  return (Math.pow(b / a, 1 / yrs) - 1) * 100;
+}
+async function nfoPeers(x) {
+  const k = x.k; if (NFOP[k] && NFOP[k].st !== 'err') return; NFOP[k] = {st: 'load', rows: []}; render();
+  try {
+    const q = nfoQuery(x); NFOP[k].q = q;
+    let l = await njson('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q)); l = Array.isArray(l) ? l : [];
+    const seen = {}, base = nfoKey(x.n), cand = [];
+    for (const r of l) {
+      const n = r.schemeName || ''; if (!/direct/i.test(n) || !/growth/i.test(n) || /idcw|dividend|bonus|segregat|unclaimed|institutional/i.test(n)) continue;
+      const b = nfoKey(nfoBase(n.replace(/\s*-\s*direct.*$/i, ''))); if (seen[b] || b === base) continue; seen[b] = 1; cand.push(r);
+    }
+    const rows = [];
+    for (const r of cand.slice(0, 14)) {
+      try { const h = await njson('https://api.mfapi.in/mf/' + r.schemeCode); const d = h.data || []; if (d.length < 30) continue; const last = pd(ddmmyyyy(d[0].date)); if (days(last, TODAY) > 15) continue;
+        const first = pd(ddmmyyyy(d[d.length - 1].date)); rows.push({c: String(r.schemeCode), n: r.schemeName, amc: (h.meta && h.meta.fund_house || '').replace(/ Mutual Fund$/i, ''), cat: h.meta && h.meta.scheme_category || '', age: days(first, last) / 365.25, r1: navRet(d, 1), r3: navRet(d, 3), r5: navRet(d, 5)});
+        NFOP[k].rows = rows.slice(); if (V.view === 'nfoD') render();
+      } catch (e) { }
+      if (rows.length >= 8) break;
+    }
+    rows.sort((a, b) => (b.r3 ?? -99) - (a.r3 ?? -99) || (b.r1 ?? -99) - (a.r1 ?? -99));
+    NFOP[k] = {st: 'ok', rows, q};
+  } catch (e) { NFOP[k] = {st: 'err', rows: []}; }
+  if (V.view === 'nfoD') render();
+}
+function openFundCode(code, name, cat) {
+  const own = S.holdings.find(h => String(h.code) === String(code) && calcHolding(h).active); if (own) return go('holding', own.id);
+  if (fuRow(code)) return openIdea('f', code);
+  const id = 'i:' + code; ADV_TMP[id] = {id, cls: 'Mutual Funds', code: String(code), name, short: name.replace(/\s*-\s*Direct.*$/i, ''), cat: cat || '', src: 'NFO compare'};
+  const h = mkFind(id); go('mkt', h.id); if (!HIST[hkey(h)] || HIST[hkey(h)].length < 60) ideaFetch(h);
+}
+const nPct = v => v == null ? '–' : (v >= 0 ? '' : '−') + Math.abs(v).toFixed(1) + '%';
+const nPcol = v => v == null ? 'var(--mute)' : v >= 0 ? 'var(--gain)' : 'var(--loss)';
+function peerRow(f, eng) {
+  return `<div class="li" data-a="nfoFund" data-p="${esc(f.c)}" data-n="${esc(f.n)}" data-c="${esc(f.cat || '')}" style="cursor:pointer;display:block;padding:12px 0">
+   <div class="row2" style="gap:8px;align-items:flex-start"><div style="min-width:0"><div class="t" style="white-space:normal;font-weight:600">${esc(f.n.replace(/\s*-\s*Direct.*$/i, '').replace(/\s*-\s*Growth.*$/i, ''))}</div>
+   <div class="d">${esc(f.amc || '')}${f.age != null ? ' · ' + (f.age >= 1 ? f.age.toFixed(0) + ' yrs old' : 'under 1 yr') : ''}${f.er != null ? ' · expense ' + f.er + '%' : ''}</div></div>
+   ${eng && f.sc != null ? `<span class="pill" style="background:var(--pri2);color:var(--pri)">Score ${f.sc}</span>` : ''}</div>
+   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;font-size:12px">${[['1 yr', f.r1], ['3 yr / yr', f.r3], ['5 yr / yr', f.r5]].map(([l, v]) => `<div style="background:var(--line2);border-radius:8px;padding:6px 8px"><div class="sub" style="font-size:11px">${l}</div><b style="color:${nPcol(v)}">${nPct(v)}</b></div>`).join('')}</div></div>`;
+}
+function vNfoD() {
+  const x = nfoList().find(y => y.k === V.p);
+  if (!x) return backHeader('New fund offer', '') + `<div class="wrap"><div class="empty"><b>This NFO is no longer listed</b></div></div>`;
+  const rem = !!(S.nfoRem || {})[x.k], col = NFO_KCOL[x.kind] || '#5B6472', cat = nfoCatOf(x), blk = cat && ENG && ENG.fu ? ENG.fu[cat] : null, q = encodeURIComponent(x.n + ' NFO');
+  if (!blk && NATIVE && !NFOP[x.k]) setTimeout(() => nfoPeers(x), 0);
+  const P = NFOP[x.k];
+  const facts = [['Fund house', x.amc], ['Type', x.kind + (cat ? ' · ' + cat : '')], ['Offer opens', fd(x.open)], ['Offer closes', fd(x.close)], ['Status', nfoWhen(x)], ['Minimum investment', x.min ? inr(x.min) : '–'], x.risk ? ['Risk', x.risk] : null, ['Listed by', ({anandrathi: 'Anand Rathi', hdfcsec: 'HDFC Securities', choice: 'Choice India'})[x.src] || x.src || '–']].filter(Boolean);
+  let peers = '';
+  if (blk) {
+    const best = blk.top[0];
+    peers = `<section class="card tight"><div style="padding:12px 0 2px"><h2>${esc(cat)} funds already in the market</h2><div class="sub" style="font-size:12.5px;margin-top:4px">${blk.n} funds in this category · average return ${nPct(blk.medR1)} last year, ${nPct(blk.medR3)} a year over 3 years. The best ranked by our research engine:</div></div>
+     ${blk.top.map(f => peerRow({...f, cat}, true)).join('')}</section>
+     ${best && best.r3 != null ? `<div class="note" style="padding:10px 12px;border-radius:12px;background:var(--pri2);color:var(--ink)">The NFO has no history yet. The top fund in this category has returned <b>${nPct(best.r3)} a year</b> over 3 years${best.r5 != null ? ' and ' + nPct(best.r5) + ' over 5' : ''}. Choose the new fund only if it offers something these don't.</div>` : ''}`;
+  } else if (P) {
+    const rows = P.rows || [];
+    peers = `<section class="card tight"><div style="padding:12px 0 2px"><h2>Similar funds already in the market</h2><div class="sub" style="font-size:12.5px;margin-top:4px">${P.q ? 'Funds matching "' + esc(P.q) + '"' : ''}${P.st === 'load' ? ' · loading returns…' : rows.length ? ' · sorted by 3-year return' : ''}</div></div>
+     ${rows.length ? rows.map(f => peerRow(f, false)).join('') : `<div class="note" style="padding:10px 0">${P.st === 'load' ? 'Searching…' : P.st === 'err' ? 'Could not load similar funds. Check your internet.' : 'No existing fund found with the same theme or index. This NFO may offer something new.'}</div>`}</section>
+     ${P.st === 'ok' && rows.length && rows[0].r3 != null ? `<div class="note" style="padding:10px 12px;border-radius:12px;background:var(--pri2);color:var(--ink)">There are already ${rows.length} similar fund${rows.length > 1 ? 's' : ''} with a track record. The best has returned <b>${nPct(rows[0].r3)} a year</b> over 3 years.</div>` : ''}`;
+  } else if (!NATIVE) peers = `<div class="note">Open the app on your phone to compare with similar funds.</div>`;
+  return backHeader(x.n, x.amc || 'New fund offer') + `<div class="wrap">
+  <section class="card"><div class="row2" style="align-items:center;gap:8px"><span class="pill" style="background:${col}22;color:${col}">${esc(x.kind)}</span><span class="pill" style="background:${x.st === 'shut' ? 'var(--line2)' : 'var(--pri2)'};color:${x.st === 'shut' ? 'var(--mute)' : 'var(--pri)'}">${nfoWhen(x)}</span></div>
+   <div style="margin-top:10px">${facts.map(([a, b]) => `<div class="row2" style="padding:8px 0;border-bottom:1px solid var(--line2);font-size:14px"><span class="sub">${a}</span><b style="text-align:right">${esc(String(b))}</b></div>`).join('')}</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${x.st !== 'shut' ? `<button class="chip ${rem ? 'on' : ''}" data-a="nfoRem" data-p="${esc(x.k)}" style="height:36px;display:flex;align-items:center;gap:6px">${ic('bell', 'currentColor', 15)}${rem ? 'Reminder on' : 'Remind me'}</button>` : ''}
+    ${x.u ? `<a class="chip" href="${esc(x.u)}" style="height:36px;display:flex;align-items:center;text-decoration:none;color:var(--ink)">Website</a>` : ''}
+    <a class="chip" href="https://www.google.com/search?q=${q}+scheme+information+document" style="height:36px;display:flex;align-items:center;text-decoration:none;color:var(--ink)">Fund document</a>
+    <a class="chip" href="https://news.google.com/search?q=${q}&hl=en-IN&gl=IN&ceid=IN:en" style="height:36px;display:flex;align-items:center;text-decoration:none;color:var(--ink)">News</a></div></section>
+  <section class="card"><h2 style="margin-bottom:8px">How it fits your portfolio</h2>${nfoFit(x).map(f => `<div style="font-size:13px;line-height:1.45;padding:9px 11px;border-radius:10px;margin-top:6px;background:${f[0] === 'warn' ? 'var(--warnbg)' : 'var(--line2)'};color:${f[0] === 'warn' ? 'var(--warn)' : 'var(--ink2)'}">${esc(f[1])}</div>`).join('')}</section>
+  ${peers}
+  <div class="note">Tap any fund to see its full analysis. Past returns don't guarantee future returns. Information only, not a recommendation.</div></div>`;
+}
+VIEWS.nfoD = vNfoD;
+/* list cards open the detail screen */
+nfoCard = function (x) {
+  const rem = !!(S.nfoRem || {})[x.k], col = NFO_KCOL[x.kind] || '#5B6472', fit = nfoFit(x)[0], hot = x.st === 'open' && days(TODAY, pd(x.close)) <= 2, cat = nfoCatOf(x);
+  return `<section class="card" data-a="go" data-v="nfoD" data-p="${esc(x.k)}" style="display:flex;flex-direction:column;gap:8px;cursor:pointer">
+   <div class="row2" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b style="font-size:15px;display:block">${esc(x.n)}</b><div class="sub" style="font-size:12px;margin-top:2px">${esc(x.amc || '')}${cat ? ' · ' + esc(cat) : ''}</div></div>
+    <span class="pill" style="background:${col}22;color:${col}">${esc(x.kind)}</span></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:13px;align-items:center"><span class="pill" style="background:${x.st === 'shut' ? 'var(--line2)' : hot ? 'var(--lossbg)' : 'var(--pri2)'};color:${x.st === 'shut' ? 'var(--mute)' : hot ? 'var(--loss)' : 'var(--pri)'};font-size:12px">${nfoWhen(x)}</span><span class="sub">${fd(x.open)} → ${fd(x.close)}${x.min ? ' · min ' + inr(x.min) : ''}</span></div>
+   ${fit ? `<div style="font-size:12.5px;line-height:1.4;padding:8px 10px;border-radius:10px;background:${fit[0] === 'warn' ? 'var(--warnbg)' : 'var(--line2)'};color:${fit[0] === 'warn' ? 'var(--warn)' : 'var(--ink2)'}">${esc(fit[1])}</div>` : ''}
+   <div class="row2" style="font-size:13px"><span style="color:var(--pri);font-weight:600">${rem ? '🔔 Reminder on · ' : ''}Details & similar funds</span>${ic('chev', 'var(--mute)', 18)}</div></section>`;
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="nfoFund"]'); if (!el) return; e.stopPropagation();
+  openFundCode(el.dataset.p, el.dataset.n, el.dataset.c);
+}, true);
+
+/* ======================= v1.6 Top performers: best funds & stocks ======================= */
+Object.assign(ICON, {trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>'});
+const BEST_EQ = ['Large Cap', 'Large & Mid Cap', 'Mid Cap', 'Small Cap', 'Flexi Cap', 'Multi Cap', 'Focused', 'Value / Contra', 'ELSS (Tax Saver)'];
+function bestFunds(cat, per) {
+  const fu = (ENG && ENG.fu) || {}, k = {r1: 3, r3: 4, r5: 5}[per] || 4, rows = [];
+  const cats = cat === 'eq' ? BEST_EQ.filter(c => fu[c]) : cat === 'hy' ? Object.keys(fu).filter(c => /^Hybrid|Arbitrage/.test(c)) : cat === 'debt' ? Object.keys(fu).filter(c => /^Debt/.test(c)) : cat === 'all' ? Object.keys(fu) : [cat];
+  for (const c of cats) { const b = fu[c]; if (!b) continue;
+    if (b.all) for (const a of b.all) rows.push({c: a[0], n: a[1], amc: a[2], r1: a[3], r3: a[4], r5: a[5], age: a[6], sc: a[7], cat: c});
+    else for (const f of b.top) rows.push({...f, n: f.n.replace(/\s*-\s*(direct|growth).*$/i, ''), cat: c}); }
+  const key = {r1: 'r1', r3: 'r3', r5: 'r5', sc: 'sc'}[per] || 'r3';
+  return rows.filter(r => r[key] != null).sort((a, b) => b[key] - a[key]);
+}
+const BEST_SP = [['chg', 'Today'], ['r1w', '1 week'], ['r1m', '1 month'], ['r3m', '3 months'], ['r6', '6 months'], ['r1y', '1 year'], ['r3y', '3 yrs / yr'], ['m', 'Momentum score'], ['f', 'Quality score']];
+const stV = (s, k) => k === 'chg' ? s.chg : k === 'm' ? s.m : k === 'f' ? s.f : (s.mx || {})[k];
+function bestStocks(per, cap, sec, worst) {
+  const st = (ENG && ENG.stocks) || {};
+  return Object.entries(st).map(([sym, s]) => ({sym, ...s, v: stV(s, per)})).filter(s => s.v != null && (cap === 'all' || s.cap === cap) && (sec === 'all' || s.sec === sec))
+    .sort((a, b) => worst ? a.v - b.v : b.v - a.v);
+}
+const bPct = v => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+const bCol = v => v == null ? 'var(--mute)' : v >= 0 ? 'var(--gain)' : 'var(--loss)';
+function vBest() {
+  const tab = V.ui.bt || 'f', N = +V.ui.bn || 25;
+  const chip = (k, v, l, on) => `<button class="chip ${on ? 'on' : ''}" data-a="ui" data-k="${k}" data-v="${esc(v)}" style="height:34px;flex:none">${esc(l)}</button>`;
+  const row = (attrs, rank, title, sub, big, bigCol, extra) => `<div class="li" ${attrs} style="cursor:pointer;display:flex;gap:12px;align-items:center;padding:11px 0">
+    <span style="width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:${rank <= 3 ? '#FDEBD3' : 'var(--line2)'};color:${rank <= 3 ? '#B45309' : 'var(--mute)'}">${rank}</span>
+    <div style="flex:1;min-width:0"><div class="t" style="white-space:normal;font-weight:600">${esc(title)}</div><div class="d">${sub}</div>${extra || ''}</div>
+    <b style="color:${bigCol};font-size:15px;white-space:nowrap">${big}</b></div>`;
+  let body = '';
+  const hasEng = ENG && (ENG.fu || ENG.stocks);
+  if (!hasEng) body = `<div class="empty"><b>No research data yet</b><div class="note" style="margin-top:6px">The research engine fills this list. Check your internet, then pull down to refresh.</div></div>`;
+  else if (tab === 'f') {
+    const fu = ENG.fu || {}, cat = V.ui.bc || 'eq', per = V.ui.bp || 'r3';
+    const L = bestFunds(cat, per), one = !['eq', 'hy', 'debt', 'all'].includes(cat), blk = one ? fu[cat] : null;
+    const catChips = [['eq', 'All equity'], ['hy', 'Hybrid'], ['debt', 'Debt'], ...Object.keys(fu).map(c => [c, c])];
+    body = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">${catChips.map(([v, l]) => chip('bc', v, l, cat === v)).join('')}</div>
+      <div class="seg" style="grid-template-columns:repeat(4,1fr)">${[['r1', '1 year'], ['r3', '3 years'], ['r5', '5 years'], ['sc', 'Best overall']].map(([v, l]) => `<button data-a="ui" data-k="bp" data-v="${v}" class="${per === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${blk ? `<div class="note">${blk.n} funds in ${esc(cat)} · category average ${bPct(blk.medR1)} last year, ${bPct(blk.medR3)} a year over 3 years.</div>` : ''}
+      <div class="note">${per === 'sc' ? 'Best overall = research-engine score: returns, steadiness, falls in bad markets and how often it beat the category.' : per === 'r1' ? 'Return over the last 12 months. One good year can be luck, so also check 3 and 5 years.' : 'Yearly average return over ' + (per === 'r3' ? '3' : '5') + ' years. Only funds that old are shown.'} Direct plans.</div>
+      <section class="card tight">${L.length ? L.slice(0, N).map((f, i) => row(`data-a="nfoFund" data-p="${esc(f.c)}" data-n="${esc(f.n)}" data-c="${esc(f.cat)}"`, i + 1, f.n,
+        esc((one ? '' : f.cat + ' · ') + (f.amc || '')) + (f.age != null ? ' · ' + (f.age >= 1 ? Math.floor(f.age) + ' yrs' : '<1 yr') : ''),
+        per === 'sc' ? 'Score ' + f.sc : bPct(f[per]), per === 'sc' ? 'var(--pri)' : bCol(f[per]),
+        `<div class="d" style="margin-top:2px">1Y <span style="color:${bCol(f.r1)}">${bPct(f.r1)}</span> · 3Y <span style="color:${bCol(f.r3)}">${bPct(f.r3)}</span> · 5Y <span style="color:${bCol(f.r5)}">${bPct(f.r5)}</span>${f.sc != null && per !== 'sc' ? ' · score ' + f.sc : ''}</div>`)).join('') : '<div class="note" style="padding:12px 0">No funds with that history in this category.</div>'}
+      ${L.length > N ? `<button class="btn sec" data-a="ui" data-k="bn" data-v="${N + 25}" style="margin:10px 0">Show more (${L.length - N} left)</button>` : ''}</section>`;
+  } else {
+    const st = ENG.stocks || {}, per = V.ui.sp || 'r1y', cap = V.ui.scap || 'all', sec = V.ui.ssec || 'all', worst = V.ui.sw === '1';
+    const avail = BEST_SP.filter(([k]) => Object.values(st).some(s => stV(s, k) != null));
+    const p = avail.find(a => a[0] === per) ? per : (avail[0] || ['r1y'])[0];
+    const secs = [...new Set(Object.values(st).map(s => s.sec).filter(Boolean))].sort();
+    const L = bestStocks(p, cap, sec, worst), isScore = p === 'm' || p === 'f';
+    body = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">${avail.map(([k, l]) => chip('sp', k, l, p === k)).join('')}</div>
+      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">${[['all', 'All sizes'], ['Large', 'Large cap'], ['Mid', 'Mid cap'], ['Small', 'Small cap']].map(([v, l]) => chip('scap', v, l, cap === v)).join('')}${isScore ? '' : chip('sw', worst ? '0' : '1', worst ? '▼ Worst first' : '▲ Best first', true)}</div>
+      <select data-a="bestSec" style="height:40px;border-radius:12px;border:1px solid var(--line3);background:var(--card);color:var(--ink);padding:0 10px;font-size:14px"><option value="all">All sectors</option>${secs.map(s => `<option ${s === sec ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <div class="note">${isScore ? (p === 'm' ? 'Momentum score (0–100): price strength over 6–12 months, trend and closeness to the 52-week high.' : 'Quality score (0–100): profitability, growth, debt and valuation compared with other stocks.') : 'Price change over ' + esc(avail.find(a => a[0] === p)[1].toLowerCase()) + '. Strong recent gains can reverse.'} ${L.length} stocks from the Nifty 500.</div>
+      <section class="card tight">${L.length ? L.slice(0, N).map((s, i) => row(`data-a="idea" data-v="s" data-p="${esc(s.sym)}"`, i + 1, s.n,
+        esc(s.sym + ' · ' + (s.sec || '') + (s.cap ? ' · ' + s.cap : '')) + (s.px ? ' · ₹' + Number(s.px).toLocaleString('en-IN') : ''),
+        isScore ? s.v : bPct(s.v), isScore ? 'var(--pri)' : bCol(s.v),
+        `<div class="d" style="margin-top:2px">1Y <span style="color:${bCol((s.mx || {}).r1y)}">${bPct((s.mx || {}).r1y)}</span>${s.m != null ? ' · momentum ' + s.m : ''}${s.f != null ? ' · quality ' + s.f : ''}${s.fd && s.fd.pe ? ' · P/E ' + Math.round(s.fd.pe) : ''}${s.an && s.an.rk ? ' · analysts: ' + esc(s.an.rk.toLowerCase()) : ''}</div>`)).join('') : '<div class="note" style="padding:12px 0">No stocks match.</div>'}
+      ${L.length > N ? `<button class="btn sec" data-a="ui" data-k="bn" data-v="${N + 25}" style="margin:10px 0">Show more (${L.length - N} left)</button>` : ''}</section>`;
+  }
+  const at = ENG && ENG.at ? new Date(ENG.at) : null;
+  return backHeader('Top performers', at ? 'Research data ' + fd(iso(at)) : 'Best funds and stocks') + `<div class="wrap">
+    <div class="seg" style="grid-template-columns:1fr 1fr">${[['f', 'Mutual funds'], ['s', 'Stocks']].map(([v, l]) => `<button data-a="ui" data-k="bt" data-v="${v}" class="${tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${body}
+    <div class="note">Tap any fund or stock for its full analysis. Past performance doesn't guarantee future returns. Information only, not a recommendation.</div></div>`;
+}
+VIEWS.best = vBest;
+document.addEventListener('change', e => { const el = e.target.closest('[data-a="bestSec"]'); if (!el) return; V.ui.ssec = el.value; V.ui.bn = 25; render(); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a="ui"]'); if (el && V.view === 'best' && el.dataset.k !== 'bn') V.ui.bn = 25; }, true);
+/* More menu entry */
+const _vMore16 = VIEWS.more;
+VIEWS.more = vMore = function () {
+  const h = _vMore16();
+  const row = `<button data-a="go" data-v="best" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:12px;padding:14px 0;text-align:left;cursor:pointer"><span style="width:40px;height:40px;border-radius:12px;background:#FDEBD3;display:flex;align-items:center;justify-content:center;flex:none">${ic('trophy', '#B45309', 20)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;color:var(--ink)">Top performers</b><span class="sub" style="font-size:12.5px">Best mutual funds and stocks right now</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
+  const i = h.indexOf('data-v="nfo"'); if (i < 0) return h; const s = h.lastIndexOf('<button', i); return h.slice(0, s) + row + h.slice(s);
+};
 
 autoSnapshot();
 applyTheme();
