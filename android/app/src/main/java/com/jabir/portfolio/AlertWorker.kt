@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
- * Runs about once an hour in the background, even when the app is closed.
+ * Runs about every 30 minutes in the background, even when the app is closed.
  * The app sends it a list of what to watch (setAlerts); this checks prices,
  * the research engine file and due dates, and posts notifications.
  */
@@ -39,10 +39,10 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
         private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
 
         fun schedule(ctx: Context) {
-            val req = PeriodicWorkRequestBuilder<AlertWorker>(1, TimeUnit.HOURS)
+            val req = PeriodicWorkRequestBuilder<AlertWorker>(30, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("alerts", ExistingPeriodicWorkPolicy.KEEP, req)
+            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("alerts", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
         fun runNow(ctx: Context) {
@@ -135,11 +135,33 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
                 val isMf = it.optString("kind") == "f"
                 val needAlert = on("price") && alerts.length() > 0 && (test || (if (isMf) mfTime else inMarket))
                 val needSum = wantSummary && it.optBoolean("inr", true)
-                if (!needAlert && !needSum) continue
+                val zone = it.optJSONObject("zone")
+                val needZone = on("zones") && zone != null && !isMf && (test || inMarket)
+                if (!needAlert && !needSum && !needZone) continue
                 val q = try { quote(it) } catch (e: Exception) { null } ?: continue
                 val (p, prev) = q
                 val name = it.optString("name")
-                val open = "holding:" + it.optString("id")
+                val open = it.optString("open", "").ifEmpty { "holding:" + it.optString("id") }
+                if (needZone && zone != null) {
+                    val lo = zone.optDouble("lo", Double.NaN)
+                    val hi = zone.optDouble("hi", Double.NaN)
+                    val stop = zone.optDouble("stop", Double.NaN)
+                    val res = zone.optDouble("res", Double.NaN)
+                    val v = zone.optString("v")
+                    val sc = zone.optInt("sc", 0)
+                    val held = zone.optBoolean("held", false)
+                    val zk = "z:" + it.optString("id") + ":"
+                    if (!stop.isNaN() && p < stop)
+                        notify(zk + "stop:" + today, "$name fell below support",
+                            "$name is at ${money(p)}, below the stop-loss level ${money(stop)}" + (if (!lo.isNaN()) " (support ${money(lo)})" else "") +
+                                ". " + (if (held) "Review this holding." else "Wait: don't buy a falling stock."), open)
+                    else if (!lo.isNaN() && !hi.isNaN() && p <= hi && sc >= 50 && v != "Sell" && v != "Reduce")
+                        notify(zk + "buy:" + today, "$name is in its buy zone",
+                            "$name is at ${money(p)}, inside the buy zone ${money(lo)}–${money(hi)}. Verdict: $v (score $sc). Stop loss ${money(stop)}.", open)
+                    else if (!res.isNaN() && p >= res * 0.99)
+                        notify(zk + "top:" + today, "$name is near resistance",
+                            "$name is at ${money(p)}, near resistance ${money(res)}. " + (if (held && (v == "Reduce" || v == "Sell")) "Consider booking some profit." else "Don't add now; wait for the buy zone" + (if (!lo.isNaN()) " ${money(lo)}–${money(hi)}." else "."), open)
+                }
                 if (needAlert) for (j in 0 until alerts.length()) {
                     val a = alerts.getJSONObject(j)
                     val v = a.optDouble("v", Double.NaN)
@@ -188,7 +210,7 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
 
             // ---- research engine: red-flag news, results and dividends tomorrow
             val eng = spec.optJSONObject("engine")
-            if (eng != null && (on("news") || on("results")) && local.hour >= 8 &&
+            if (eng != null && (on("news") || on("results") || on("opps") || on("vchg")) && local.hour >= 8 &&
                 (test || System.currentTimeMillis() - sp.getLong("engAt", 0L) > 3 * 3600_000L)) {
                 val u = eng.optString("url")
                 val txt = if (u.isNotEmpty()) get(u + (if (u.contains("?")) "&" else "?") + "t=" + System.currentTimeMillis() / 600_000) else null
@@ -201,6 +223,38 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
                     val syms = eng.optJSONArray("syms") ?: JSONArray()
                     val ids = eng.optJSONObject("ids") ?: JSONObject()
                     val tomorrow = today.plusDays(1).toString()
+                    // new opportunities from the daily Nifty 500 scan
+                    if (on("opps") && !test) {
+                        val opp = e.optJSONArray("opp") ?: JSONArray()
+                        val day = e.optString("day")
+                        var n = 0
+                        for (i in 0 until opp.length()) {
+                            if (n >= 3) break
+                            val o = opp.optJSONObject(i) ?: continue
+                            val s = o.optString("s")
+                            val key = "o:$s:$day"
+                            if (sent.contains(key)) continue
+                            val s1 = o.optDouble("s1", Double.NaN)
+                            notify(key, "Opportunity: ${o.optString("n")} at support",
+                                "Score ${o.optInt("sc")}/100. Price ${money(o.optDouble("px"))}" + (if (!s1.isNaN()) " near support ${money(s1)}" else "") + ". Tap for the full check.", "idea:$s")
+                            n++
+                        }
+                    }
+                    // verdict changes for held and watched stocks
+                    if (on("vchg")) {
+                        val old = try { JSONObject(sp.getString("verd", "{}")) } catch (x: Exception) { JSONObject() }
+                        for (i in 0 until syms.length()) {
+                            val s = syms.optString(i)
+                            val st = stocks.optJSONObject(s) ?: continue
+                            val v = st.optJSONObject("sr")?.optString("v") ?: continue
+                            if (v.isEmpty()) continue
+                            val was = old.optString(s, "")
+                            if (was.isNotEmpty() && was != v)
+                                notify("v:$s:$v:$today", "${st.optString("n", s)}: $was → $v", "The verdict changed after the latest research data. Tap to see why.", if (ids.has(s)) "holding:" + ids.optString(s) else "idea:$s")
+                            old.put(s, v)
+                        }
+                        sp.edit().putString("verd", old.toString()).apply()
+                    }
                     for (i in 0 until syms.length()) {
                         val s = syms.optString(i)
                         val nm = stocks.optJSONObject(s)?.optString("n") ?: s

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="153">
+<meta name="app-build" content="154">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -984,7 +984,7 @@ function vMkReport() {
   return backHeader(esc(h.short || h.name), esc(mf ? 'Mutual fund · AMFI ' + h.code : (h.ex || 'NSE') + ': ' + h.sym + ' · ' + (h.sector || ''))) + `<div class="wrap" style="padding-bottom:100px">
   <section style="background:linear-gradient(145deg,#1E3A8A,#3B6FD8);color:#fff;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 24px rgba(30,58,138,.25)">
    <div class="row2" style="align-items:flex-end"><div><div style="font-size:12px;opacity:.85">${mf ? 'NAV' : 'Price'}${h.navDate ? ' · ' + fd(h.navDate) : ''}</div><div style="font-size:30px;font-weight:800">${px != null ? inr(px, 2) : '–'}</div>${ch != null ? `<div style="font-size:13px;font-weight:600;color:${ch >= 0 ? '#9FF0CF' : '#FFB4A8'}">${ch >= 0 ? '▲' : '▼'} ${spct(ch)} today</div>` : ''}</div>
-   <div style="text-align:right"><div style="font-size:12px;opacity:.85">Signal</div><span class="pill" style="background:#fff;color:${/Buy|Accum/.test(g.verdict) ? '#0B5D4F' : /Sell|Reduce/.test(g.verdict) ? '#B42318' : '#5B6472'};font-weight:800;font-size:14px">${mktLabel(g.verdict)}</span><div style="font-size:11.5px;opacity:.85;margin-top:3px">score ${g.score > 0 ? '+' : ''}${g.score}</div></div></div>
+   <div style="text-align:right"><div style="font-size:12px;opacity:.85">Price signal</div><span class="pill" style="background:#fff;color:${/Buy|Accum/.test(g.verdict) ? '#0B5D4F' : /Sell|Reduce/.test(g.verdict) ? '#B42318' : '#5B6472'};font-weight:800;font-size:14px">${mktLabel(g.verdict)}</span><div style="font-size:11.5px;opacity:.85;margin-top:3px">score ${g.score > 0 ? '+' : ''}${g.score}</div></div></div>
    ${pos != null ? `<div><div style="display:flex;justify-content:space-between;font-size:11px;opacity:.85"><span>52W low ${inr(lo, 0)}</span><span>52W high ${inr(hi, 0)}</span></div><div style="height:6px;border-radius:3px;background:rgba(255,255,255,.25);position:relative;margin-top:5px"><span style="position:absolute;left:calc(${pos.toFixed(1)}% - 6px);top:-3px;width:12px;height:12px;border-radius:6px;background:#fff"></span></div></div>` : ''}</section>
   ${ideaCard(h)}
   <section class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row2"><h2>Price chart</h2><span class="sub" style="font-size:11px"><span style="color:var(--blue)">━</span> 50-day <span style="color:var(--warn)">┅</span> 200-day</span></div>${chart || (IDEA_BUSY[h.id] ? '<div class="note">Loading price history…</div>' : '<div class="note">No price history yet. Tap Scan now on the Market screen.</div>')}
@@ -2630,7 +2630,7 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-a="
 Object.assign(ICON, {bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>'});
 const HAS = f => NATIVE && window.Android && typeof window.Android[f] === 'function';
 const UPD = {ready: 0, msg: '', busy: false};
-const NOTIF_DEF = {price: true, news: true, results: true, dates: true, summary: true};
+let NOTIF_DEF = {price: true, news: true, results: true, dates: true, summary: true};
 const notifPrefs = () => Object.assign({}, NOTIF_DEF, S.notif || {});
 function alertSpec() {
   const A = calcAll(), P = notifPrefs(), items = [], dates = [], ids = {}, syms = new Set();
@@ -2681,6 +2681,9 @@ function vNotif() {
    ${tg('news', 'Red-flag news', 'Fraud, raids, SEBI orders, defaults, pledges and similar headlines on your stocks, from the research engine.')}
    ${tg('results', 'Results and dividends', 'The day before results, ex-dividend, bonus, split or buyback dates of your stocks.')}
    ${tg('dates', 'SIP, EMI and deposit reminders', sp.dates.length + ' upcoming: SIP 1 day before, EMI 2 days before, deposits 7 days before maturity.')}
+   ${tg('zones', 'Buy zone and stop-loss alerts', 'Watchlist and held stocks: price reaches the buy zone at support, falls below the stop loss, or nears resistance.')}
+   ${tg('opps', 'New opportunities', 'After market close: strong Nifty 500 stocks sitting at support (up to 3 a day).')}
+   ${tg('vchg', 'Verdict changes', 'When the verdict on a stock you hold or watch changes, e.g. Hold → Buy.')}
    ${tg('summary', 'Daily summary', 'Weekdays around 9:30 pm IST: today’s gain or loss, best and worst holding.')}</div>
    ${nat ? `<div class="grid2"><button class="btn sec" data-a="notifTest">Send test</button><button class="btn sec" data-a="notifNow">Check alerts now</button></div>` : ''}
    <div class="note">Checks run about once an hour even when the app is closed. Some phones (Xiaomi, Oppo, Vivo, Samsung) stop background apps: set Battery → My Portfolio → No restrictions / Allow background activity.</div></section>
@@ -3643,7 +3646,7 @@ function wlPrice(w) {
   const px = q.price ?? q.nav ?? (s ? s.px : null), prev = q.prevClose, chg = px != null && prev ? (px / prev - 1) * 100 : s ? s.chg : null;
   return {px, chg};
 }
-function wlRow(w) {
+let wlRow = function (w) {
   const {px, chg} = wlPrice(w), mf = !!w.code;
   return `<div class="li" data-a="go" data-v="mkt" data-p="${esc(w.id)}" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0">
    <span style="width:38px;height:38px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-size:${mf ? 12 : 10.5}px;font-weight:800;background:${mf ? '#0B8F6F' : '#3B6FD8'};color:#fff">${mf ? 'MF' : esc((w.sym || '').slice(0, 4))}</span>
@@ -3775,6 +3778,154 @@ VIEWS.mkt = function () {
   const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return html;
   w.children[0].insertAdjacentHTML('afterend', bizCard(h)); return d.innerHTML;
 };
+
+/* ======================= v1.9 Verdict: good stock + good price (support / resistance) ======================= */
+function srCalc(pts) {
+  const p = pts.map(q => q[1]).filter(v => v > 0).slice(-260), n = p.length; if (n < 60) return null;
+  const px = p[n - 1], k = 5, piv = [];
+  for (let i = k; i < n - k; i++) { const w = p.slice(i - k, i + k + 1); if (p[i] === Math.max(...w) || p[i] === Math.min(...w)) piv.push([p[i], i]); }
+  const y = p.slice(-250), hi52 = Math.max(...y), lo52 = Math.min(...y);
+  piv.push([hi52, p.lastIndexOf(hi52)], [lo52, p.lastIndexOf(lo52)]); piv.sort((a, b) => a[0] - b[0]);
+  const G = []; for (const q of piv) { const g = G[G.length - 1]; if (g && Math.abs(q[0] / (g.reduce((s, x) => s + x[0], 0) / g.length) - 1) <= 0.02) g.push(q); else G.push([q]); }
+  const lv = G.filter(g => g.length >= 2 || n - 1 - Math.max(...g.map(x => x[1])) <= 120 || g.some(x => x[0] === hi52 || x[0] === lo52)).map(g => ({v: g.reduce((s, x) => s + x[0], 0) / g.length, t: g.length}));
+  let ch = 0; for (let i = n - 20; i < n; i++) ch += Math.abs(p[i] / p[i - 1] - 1) * 100; const band = Math.max(2, 2 * ch / 20);
+  const sup = lv.filter(l => l.v < px * 0.997).sort((a, b) => b.v - a.v), res = lv.filter(l => l.v > px * 1.003).sort((a, b) => a.v - b.v);
+  const avg = k2 => n >= k2 ? p.slice(-k2).reduce((a, b) => a + b, 0) / k2 : null;
+  let g = 0, l = 0; for (let i = n - 14; i < n; i++) { const d = p[i] - p[i - 1]; if (d > 0) g += d; else l -= d; }
+  return {px, s1: sup[0] ? sup[0].v : null, s1t: sup[0] ? sup[0].t : 0, s2: sup[1] ? sup[1].v : null, r1: res[0] ? res[0].v : null, r1t: res[0] ? res[0].t : 0, r2: res[1] ? res[1].v : null, band, hi52, lo52, d50: avg(50), d200: avg(200), rsi: l === 0 ? 100 : 100 - 100 / (1 + g / l), n};
+}
+const VD_AN = {'Strong buy': 25, Buy: 15, Hold: 0, Underperform: -15, Sell: -25};
+function bizNums(sym) { // quarterly figures etc. from the Business & results data
+  const b = BIZ[sym]; if (!b || !b.d) return null; const d = b.d, o = {};
+  const rv = k => { const r = (d.ratios || []).find(x => x[0].toLowerCase() === k.toLowerCase()); return r ? bnum(r[1].replace(/^₹/, '')) : null; };
+  o.pe = rv('Stock P/E'); o.roce = rv('ROCE'); o.roe = rv('ROE');
+  const q = d.t.quarters; if (q) { const row = rx => ((q.rows.find(r => rx.test(r[0])) || [null, []])[1]).map(bnum);
+    const S1 = row(/^(sales|revenue)/i), P1 = row(/^net profit/i), n = S1.length;
+    if (n >= 5 && S1[n - 5]) o.sYoY = (S1[n - 1] / S1[n - 5] - 1) * 100;
+    if (P1.length >= 5 && P1[n - 5] > 0) o.pYoY = (P1[n - 1] / P1[n - 5] - 1) * 100;
+    o.lossQ = P1.length && P1[P1.length - 1] != null && P1[P1.length - 1] < 0;
+    o.fall2 = P1.length >= 3 && P1[n - 1] < P1[n - 2] && P1[n - 2] < P1[n - 3]; }
+  const sh = d.t.shareholding; if (sh) { const pr = sh.rows.find(r => /^promoter/i.test(r[0])); if (pr) { const v = pr[1].map(bnum).filter(x => x != null); if (v.length >= 2) o.promChg = v[v.length - 1] - v[Math.max(0, v.length - 5)]; } }
+  o.pros = (d.pros || []).length; o.cons = (d.cons || []).length; return o;
+}
+function verdictFull(h) {
+  if (!h || !h.sym) return null;
+  const e = ENG && ENG.stocks ? ENG.stocks[h.sym] : null, ser = priceSeries(h);
+  const sr = ser.real ? srCalc(ser.pts) : null;
+  if (!sr) { if (!e || !e.sr) return null; const s = e.sr; return {lite: true, v: s.v, sc: s.sc, c: 'L', s1: s.s1, s2: s.s2, r1: s.r1, r2: s.r2, band: s.b, px: e.px, why: 'Based on the daily research data. Open again after the price chart loads for a full check.', checks: [], miss: ['price history']}; }
+  const B = bizNums(h.sym), T0 = technicals(h), miss = [];
+  // 1. quality
+  let Q = e && e.f != null ? e.f : 50; if (!e || e.f == null) miss.push('fundamental score');
+  if (B) { if (B.roce != null) Q += B.roce >= 15 ? 8 : B.roce < 8 ? -8 : 0; if (B.roe != null) Q += B.roe >= 15 ? 6 : B.roe < 8 ? -6 : 0;
+    if (B.sYoY != null) Q += B.sYoY >= 10 ? 6 : B.sYoY < 0 ? -8 : 0; if (B.pYoY != null) Q += B.pYoY >= 10 ? 6 : B.pYoY < 0 ? -10 : 0;
+    if (B.lossQ) Q -= 15; if (B.promChg != null) Q += B.promChg <= -2 ? -6 : B.promChg >= 1 ? 3 : 0; if (B.pe != null) Q += B.pe > 80 ? -8 : B.pe < 20 ? 4 : 0;
+  } else miss.push('company results');
+  Q = Math.max(0, Math.min(100, Q));
+  // 2. trend
+  let T = e && e.m != null ? e.m : 50 + (T0 && T0.ret1y != null ? Math.max(-15, Math.min(15, T0.ret1y / 2)) : 0);
+  if (sr.d200) T += sr.px > sr.d200 ? 8 : -12; if (sr.d50 && sr.d200) T += sr.d50 > sr.d200 ? 4 : -4; T = Math.max(0, Math.min(100, T));
+  // 3. analysts and valuation
+  const an = e && e.an; let A = 50; if (an) A += (VD_AN[an.rk] || 0) + Math.max(-20, Math.min(30, an.up || 0)) * 0.5; else miss.push('analyst view'); A = Math.max(0, Math.min(100, A));
+  const sc = Math.round(0.45 * Q + 0.40 * T + 0.15 * A);
+  // 4. where the price sits
+  const px = sr.px, b = sr.band, dR = sr.r1 ? (sr.r1 / px - 1) * 100 : null, dS = sr.s1 ? (px / sr.s1 - 1) * 100 : null;
+  const atHigh = !sr.r1 && px >= sr.hi52 * (1 - b / 100), atTop = atHigh || (dR != null && dR <= b), atSup = dS != null && dS <= b;
+  const over = sr.rsi > 72 || (sr.d50 && px / sr.d50 - 1 > 0.12), broke = sr.d200 && px < sr.d200 * 0.97;
+  const breakout = atHigh && T0 && T0.volVs20d >= 1.5;
+  let v; if (sc < 35 || (broke && sc < 50)) v = 'Sell'; else if (sc >= 65) v = atTop || over ? 'Buy on dip' : atSup ? 'Buy' : 'Accumulate';
+  else if (sc >= 50) v = atSup && !over ? 'Accumulate' : 'Hold'; else v = atTop ? 'Reduce' : 'Hold';
+  let block = '';
+  if (B && (B.lossQ || B.fall2) && ['Buy', 'Accumulate'].includes(v)) { v = 'Hold'; block = B.lossQ ? 'the latest quarter was a loss' : 'profit fell two quarters in a row'; }
+  const conf = miss.length === 0 && sr.n >= 200 ? 'H' : miss.length <= 1 ? 'M' : 'L';
+  const buyLo = sr.s1, buyHi = sr.s1 ? sr.s1 * (1 + b / 100) : null, stop = sr.s1 ? sr.s1 * (1 - b / 100) : sr.d200 ? sr.d200 * 0.97 : null;
+  const pos = atTop ? (atHigh ? 'at its 52-week high' : 'near resistance ' + inr(sr.r1, 0)) : atSup ? 'at support ' + inr(sr.s1, 0) : 'between support ' + (sr.s1 ? inr(sr.s1, 0) : '–') + ' and resistance ' + (sr.r1 ? inr(sr.r1, 0) : '–');
+  const qual = sc >= 65 ? 'Strong stock' : sc >= 50 ? 'Average stock' : 'Weak stock';
+  let why = `${qual} (score ${sc}/100); price is ${pos}.`;
+  if (v === 'Buy on dip') why += breakout ? ` It is breaking out on ${T0.volVs20d}× normal volume: buy only if it holds above ${inr(sr.hi52 * 0.99, 0)} for 2–3 days, otherwise wait for ${buyLo ? inr(buyLo, 0) + '–' + inr(buyHi, 0) : 'a pullback'}.` : over && !atTop ? ' It has run up too fast (overbought). Wait for a pullback' + (buyLo ? ' to ' + inr(buyLo, 0) + '–' + inr(buyHi, 0) : '') + '.' : ' Don\'t buy at the top: wait for ' + (buyLo ? inr(buyLo, 0) + '–' + inr(buyHi, 0) : 'a pullback') + '.';
+  else if (v === 'Buy') why += ' Good place to buy, with a stop loss just below support.';
+  else if (v === 'Accumulate') why += ' You can buy a little; better prices near support.';
+  else if (v === 'Reduce') why += ' Weak stock near the top of its range: consider booking some profit.';
+  else if (v === 'Sell') why += broke ? ' Price is below its 200-day average and the business scores are weak.' : ' Business and trend are both weak.';
+  if (block) why += ` Not a buy because ${block}.`;
+  const ok = (x, t) => [x, t];
+  const checks = [
+    ['Business quality', Q >= 60 ? 1 : Q < 45 ? -1 : 0, 'score ' + Math.round(Q) + (B && B.roce != null ? ' · ROCE ' + B.roce + '%' : '')],
+    ['Growth', B && B.sYoY != null ? (B.sYoY > 5 && (B.pYoY == null || B.pYoY > 0) ? 1 : B.sYoY < 0 || (B.pYoY != null && B.pYoY < 0) ? -1 : 0) : null, B && B.sYoY != null ? 'sales ' + (B.sYoY >= 0 ? '+' : '') + B.sYoY.toFixed(0) + '%' + (B.pYoY != null ? ', profit ' + (B.pYoY >= 0 ? '+' : '') + B.pYoY.toFixed(0) + '%' : '') + ' vs last year' : 'no data'],
+    ['Valuation', B && B.pe != null ? (B.pe <= 30 ? 1 : B.pe > 60 ? -1 : 0) : e && e.fp ? (e.fp.v >= 50 ? 1 : e.fp.v < 25 ? -1 : 0) : null, B && B.pe != null ? 'P/E ' + B.pe : e && e.fd && e.fd.pe ? 'P/E ' + Math.round(e.fd.pe) : 'no data'],
+    ['Trend', sr.d200 ? (px > sr.d200 ? 1 : -1) : null, sr.d200 ? (px > sr.d200 ? 'above' : 'below') + ' 200-day average' : 'not enough history'],
+    ['Momentum', e && e.m != null ? (e.m >= 55 ? 1 : e.m < 40 ? -1 : 0) : null, e && e.m != null ? 'score ' + e.m : 'no data'],
+    ['Analysts', an ? (/buy/i.test(an.rk) ? 1 : /sell|under/i.test(an.rk) ? -1 : 0) : null, an ? an.rk + (an.up != null ? ' · target ' + (an.up >= 0 ? '+' : '') + an.up + '%' : '') : 'no data'],
+    ['Price position', atSup ? 1 : atTop || over ? -1 : 0, atSup ? 'at support (good entry)' : atTop ? 'near the top (wait)' : over ? 'overbought' : 'middle of range']];
+  return {v, sc, c: conf, why, checks, miss, px, s1: sr.s1, s2: sr.s2, r1: sr.r1, r2: sr.r2, band: b, buyLo, buyHi, stop, hi52: sr.hi52, tg: an && an.tg, atTop, atSup, sr};
+}
+const VD_COL = v => /^Buy$|Accumulate/.test(v) ? ['#0B8F6F', '#E3F5EE'] : v === 'Buy on dip' ? ['#B45309', '#FDEBD3'] : /Sell|Reduce/.test(v) ? ['#B42318', '#FDE7E4'] : ['#5B6472', '#EEF0F3'];
+const vdTag = v => { if (!v) return ''; const [c, bg] = VD_COL(v); return `<span style="display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:8px;background:${bg};color:${c};white-space:nowrap">${esc(v)}</span>`; };
+function srChart(h, V2) {
+  const pts = priceSeries(h).pts.slice(-250); if (pts.length < 30) return '';
+  const W = 340, H = 170, vals = pts.map(q => q[1]).concat([V2.s1, V2.r1, V2.stop].filter(Boolean));
+  const lo = Math.min(...vals) * 0.985, hi = Math.max(...vals) * 1.015, X = i => 4 + i / (pts.length - 1) * (W - 8), Y = v => 6 + (1 - (v - lo) / (hi - lo)) * (H - 12);
+  const line = (v, col, dash, lab) => v ? `<line x1="4" x2="${W - 4}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${col}" stroke-width="1" ${dash ? 'stroke-dasharray="4 3"' : ''}/><text x="${W - 6}" y="${(Y(v) - 3).toFixed(1)}" font-size="9.5" text-anchor="end" fill="${col}">${lab} ${Math.round(v).toLocaleString('en-IN')}</text>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;margin-top:4px">
+   ${V2.buyLo ? `<rect x="4" width="${W - 8}" y="${Y(V2.buyHi).toFixed(1)}" height="${Math.max(2, Y(V2.buyLo) - Y(V2.buyHi)).toFixed(1)}" fill="#0B8F6F" opacity=".14"/>` : ''}
+   <path d="${pts.map((q, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join(' ')}" fill="none" stroke="#3B6FD8" stroke-width="1.6"/>
+   ${line(V2.r1, '#B42318', 0, 'Resistance')}${line(V2.r2, '#B42318', 1, 'R2')}${line(V2.s1, '#0B8F6F', 0, 'Support')}${line(V2.stop, '#B42318', 1, 'Stop')}
+   <circle cx="${X(pts.length - 1).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="4" fill="#3B6FD8" stroke="#fff" stroke-width="1.5"/></svg>
+   <div class="sub" style="font-size:11px;display:flex;gap:12px;flex-wrap:wrap"><span><span style="color:#0B8F6F">■</span> Buy zone</span><span style="color:#0B8F6F">━ Support</span><span style="color:#B42318">━ Resistance</span><span style="color:#B42318">┅ Stop loss</span><span>1 year</span></div>`;
+}
+function verdictCard(h) {
+  const V2 = verdictFull(h); if (!V2) return '';
+  const [c, bg] = VD_COL(V2.v), confL = {H: 'High', M: 'Medium', L: 'Low'}[V2.c];
+  const kv = (k, v, col) => `<div style="background:var(--line2);border-radius:10px;padding:8px 10px"><div class="sub" style="font-size:11px">${k}</div><b style="font-size:14px;${col ? 'color:' + col : ''}">${v}</b></div>`;
+  return `<section class="card" style="display:flex;flex-direction:column;gap:10px;border:2px solid ${c}">
+   <div class="row2" style="align-items:center"><div><div class="sub" style="font-size:12px">Final verdict</div><div style="font-size:26px;font-weight:800;color:${c};line-height:1.15">${esc(V2.v)}</div></div>
+    <div style="text-align:right"><span class="pill" style="background:${bg};color:${c}">Score ${V2.sc}/100</span><div class="sub" style="font-size:11.5px;margin-top:4px">Confidence: <b>${confL}</b></div></div></div>
+   <div style="font-size:13.5px;line-height:1.5">${esc(V2.why)}</div>
+   ${V2.miss.length ? `<div class="sub" style="font-size:11.5px">Missing: ${esc(V2.miss.join(', '))}${V2.miss.includes('company results') ? ' (loads in Business & results below)' : ''}.</div>` : ''}
+   ${!V2.lite ? srChart(h, V2) : ''}
+   <div class="grid2">${V2.buyLo ? kv('Buy zone', inr(V2.buyLo, 0) + ' – ' + inr(V2.buyHi, 0), 'var(--gain)') : kv('Buy zone', '–')}${kv('Stop loss', V2.stop ? inr(V2.stop, 0) : '–', 'var(--loss)')}
+    ${kv('Target 1', V2.r1 ? inr(V2.r1, 0) : V2.hi52 ? 'new high' : '–')}${kv('Target 2 / analysts', [V2.r2 ? inr(V2.r2, 0) : null, V2.tg ? inr(V2.tg, 0) : null].filter(Boolean).join(' / ') || '–')}</div>
+   ${V2.checks.length ? `<div>${V2.checks.map(([k, s, d]) => `<div class="row2" style="padding:6px 0;border-bottom:1px solid var(--line2);font-size:13px"><span>${s === 1 ? '<b style="color:var(--gain)">✓</b>' : s === -1 ? '<b style="color:var(--loss)">✗</b>' : '<b class="sub">–</b>'} ${k}</span><span class="sub" style="font-size:12px;text-align:right">${esc(d)}</span></div>`).join('')}</div>` : ''}
+   <div class="sub" style="font-size:11px">Rules: business 45%, trend 40%, analysts and valuation 15%, then never "Buy" near resistance or a 52-week high. Support and resistance are from daily closes. A guide, not financial advice.</div></section>`;
+}
+const _vMkt19 = VIEWS.mkt;
+VIEWS.mkt = function () {
+  const html = _vMkt19.apply(this, arguments), h = mkFind(V.p); if (!h || !h.sym) return html;
+  const card = verdictCard(h); if (!card) return html;
+  const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return html;
+  w.children[0].insertAdjacentHTML('afterend', card); return d.innerHTML;
+};
+/* tags in lists */
+const liteV = sym => { const e = ENG && ENG.stocks && ENG.stocks[sym]; return e && e.sr ? e.sr.v : null; };
+const _wlRow19 = wlRow;
+wlRow = function (w) { const h = _wlRow19(w); if (!w.sym) return h; const t = vdTag(liteV(w.sym)); return t ? h.replace(/(<div class="d">)([^<]*)(<\/div>)/, `$1$2 ${t}$3`) : h; };
+const _vBest19 = VIEWS.best;
+VIEWS.best = function () {
+  const h = _vBest19.apply(this, arguments); if ((V.ui.bt || 'f') !== 's') return h;
+  const d = document.createElement('div'); d.innerHTML = h;
+  d.querySelectorAll('.li[data-a="idea"][data-v="s"]').forEach(li => { const t = vdTag(liteV(li.dataset.p)); const sub = li.querySelector('.d'); if (t && sub) sub.insertAdjacentHTML('beforeend', ' ' + t); });
+  return d.innerHTML;
+};
+/* background alerts: send buy zone / stop / resistance levels and the opportunity list to the phone */
+NOTIF_DEF.zones = true; NOTIF_DEF.opps = true; NOTIF_DEF.vchg = true;
+function zoneFor(sym, h) {
+  let V2 = null; try { if (h) V2 = verdictFull(h); } catch (e) { }
+  if (!V2 || V2.lite) { const e = ENG && ENG.stocks && ENG.stocks[sym]; if (!e || !e.sr || !e.sr.s1) return null; const s = e.sr; return {lo: s.s1, hi: +(s.s1 * (1 + s.b / 100)).toFixed(2), stop: +(s.s1 * (1 - s.b / 100)).toFixed(2), res: s.r1, v: s.v, sc: s.sc}; }
+  if (!V2.buyLo) return null;
+  return {lo: +V2.buyLo.toFixed(2), hi: +V2.buyHi.toFixed(2), stop: +V2.stop.toFixed(2), res: V2.r1 ? +V2.r1.toFixed(2) : null, v: V2.v, sc: V2.sc};
+}
+const _alertSpec19 = alertSpec;
+alertSpec = function () {
+  const s = _alertSpec19();
+  for (const it of s.items) if (it.kind === 's') { const h = S.holdings.find(x => x.id === it.id), z = h && h.sym ? zoneFor(h.sym, h) : null; if (z) { z.held = true; it.zone = z; } }
+  for (const w of S.watch || []) if (w.sym && (w.cls || 'Stocks') === 'Stocks' && !s.items.some(i => i.ysym === w.sym + (w.ex === 'BSE' ? '.BO' : '.NS'))) {
+    const h = mkFind(w.id), z = zoneFor(w.sym, h);
+    s.items.push({id: w.id, kind: 's', code: '', ysym: w.sym + (w.ex === 'BSE' ? '.BO' : '.NS'), name: w.short || w.name, units: 0, avg: null, inr: false, alerts: [], zone: z, open: 'mkt:' + w.id});
+  }
+  s.v = 2; return s;
+};
+const _onNotifOpen19 = window.onNotifOpen;
+window.onNotifOpen = v => { const sv = String(v || ''); if (sv.startsWith('mkt:')) { V.stack = []; V.ui = {}; V.view = 'home'; go('mkt', sv.slice(4)); return; }
+  if (sv.startsWith('idea:')) { V.stack = []; V.ui = {}; V.view = 'home'; openIdea('s', sv.slice(5)); return; } _onNotifOpen19(v); };
 
 autoSnapshot();
 applyTheme();

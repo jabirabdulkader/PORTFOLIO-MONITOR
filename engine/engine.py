@@ -224,7 +224,89 @@ def mom_features(c):
         'd200': (last / sma200 - 1) if sma200 else None, 'hi': last / hi - 1,
         'vol': float(lr.std() * math.sqrt(252)) if len(lr) > 30 else None,
         'px': float(last), 'chg': float(p[-1] / p[-2] - 1) if n > 1 else None,
+        'sr': sr_calc(p),
     }
+
+
+# ---------------------------------------------------------------- support / resistance and verdict
+def sr_calc(p):
+    p = [float(x) for x in p if x == x][-260:]
+    n = len(p)
+    if n < 60:
+        return None
+    px = p[-1]
+    k = 5
+    piv = []
+    for i in range(k, n - k):
+        w = p[i - k:i + k + 1]
+        if p[i] == max(w) or p[i] == min(w):
+            piv.append((p[i], i))
+    hi52, lo52 = max(p[-250:]), min(p[-250:])
+    piv += [(hi52, n - 1 - p[::-1].index(hi52)), (lo52, n - 1 - p[::-1].index(lo52))]
+    piv.sort()
+    groups = []
+    for v, i in piv:
+        if groups and abs(v / (sum(x for x, _ in groups[-1]) / len(groups[-1])) - 1) <= 0.02:
+            groups[-1].append((v, i))
+        else:
+            groups.append([(v, i)])
+    lv = []
+    for g in groups:
+        m = sum(x for x, _ in g) / len(g)
+        last = max(i for _, i in g)
+        strong = len(g) >= 2 or n - 1 - last <= 120 or any(abs(x - hi52) < 1e-9 or abs(x - lo52) < 1e-9 for x, _ in g)
+        if strong:
+            lv.append((m, len(g)))
+    ch = [abs(p[i] / p[i - 1] - 1) * 100 for i in range(n - 20, n)]
+    band = max(2.0, 2 * sum(ch) / len(ch))
+    sup = sorted([x for x in lv if x[0] < px * 0.997], key=lambda x: -x[0])
+    res = sorted([x for x in lv if x[0] > px * 1.003], key=lambda x: x[0])
+    d50 = sum(p[-50:]) / 50
+    d200 = sum(p[-200:]) / 200 if n >= 200 else None
+    g = l = 0.0
+    for i in range(n - 14, n):
+        d = p[i] - p[i - 1]
+        g, l = (g + d, l) if d > 0 else (g, l - d)
+    rsi = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    return {'px': px, 's1': sup[0][0] if sup else None, 's2': sup[1][0] if len(sup) > 1 else None,
+            'r1': res[0][0] if res else None, 'r2': res[1][0] if len(res) > 1 else None,
+            'band': band, 'hi52': hi52, 'lo52': lo52, 'd50': d50, 'd200': d200, 'rsi': rsi, 'n': n}
+
+
+AN_PTS = {'Strong buy': 25, 'Buy': 15, 'Hold': 0, 'Underperform': -15, 'Sell': -25}
+
+
+def verdict_lite(sr, f, m, an, eg=None):
+    """Same rules as the app: quality 45%, trend 40%, analysts/valuation 15%, then where the price sits."""
+    if not sr:
+        return None
+    have = sum(x is not None for x in (f, m, an))
+    a = 50.0
+    if an:
+        a += AN_PTS.get(an.get('rk'), 0) + max(-20, min(30, an.get('up') or 0)) * 0.5
+    a = max(0, min(100, a))
+    tr = m if m is not None else 50
+    if sr['d200']:
+        tr += 8 if sr['px'] > sr['d200'] else -12
+    sc = round(0.45 * (f if f is not None else 50) + 0.40 * max(0, min(100, tr)) + 0.15 * a)
+    px, b = sr['px'], sr['band']
+    at_top = (sr['r1'] is None and px >= sr['hi52'] * (1 - b / 100)) or (sr['r1'] is not None and (sr['r1'] / px - 1) * 100 <= b)
+    at_sup = sr['s1'] is not None and (px / sr['s1'] - 1) * 100 <= b
+    over = sr['rsi'] > 72 or (px / sr['d50'] - 1) > 0.12
+    broke = sr['d200'] is not None and px < sr['d200'] * 0.97
+    if sc < 35 or (broke and sc < 50):
+        v = 'Sell'
+    elif sc >= 65:
+        v = 'Buy on dip' if at_top or over else 'Buy' if at_sup else 'Accumulate'
+    elif sc >= 50:
+        v = 'Accumulate' if at_sup and not over else 'Hold'
+    else:
+        v = 'Reduce' if at_top else 'Hold'
+    if eg is not None and eg < -20 and v in ('Buy', 'Accumulate'):
+        v = 'Hold'
+    conf = 'H' if have == 3 and sr['n'] >= 200 else 'M' if have >= 2 else 'L'
+    return {'v': v, 'sc': sc, 'c': conf, 's1': rnd(sr['s1'], 2), 's2': rnd(sr['s2'], 2), 'r1': rnd(sr['r1'], 2), 'r2': rnd(sr['r2'], 2),
+            'b': rnd(b, 1), 'top': at_top, 'sup': at_sup}
 
 
 MOM_W = {'r12': .35, 'r6': .25, 'tr': .25, 'hi': .15}
@@ -1243,7 +1325,18 @@ def main():
             fl = fund_flags(d, u['sec'])
             if fl:
                 row['flags'] = fl
+        try:
+            vd = verdict_lite(f.get('sr'), row.get('f'), row.get('m'), row.get('an'), (row.get('fd') or {}).get('eg'))
+            if vd:
+                row['sr'] = vd
+        except Exception as e:
+            log('verdict failed', s, type(e).__name__)
         stocks[s] = row
+    opp = sorted([{'s': s, 'n': r['n'], 'sc': r['sr']['sc'], 's1': r['sr']['s1'], 'px': r['px']}
+                  for s, r in stocks.items() if r.get('sr') and r['sr']['v'] == 'Buy' and r['sr']['sc'] >= 65 and r['sr']['c'] != 'L'],
+                 key=lambda x: -x['sc'])[:15]
+    STATUS['verdicts'] = f"{sum(1 for r in stocks.values() if r.get('sr'))} stocks · {len(opp)} at support"
+
 
     # events + news for the watch list
     ev, news = {}, {}
@@ -1360,7 +1453,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 
