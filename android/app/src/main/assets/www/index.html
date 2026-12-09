@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="151">
+<meta name="app-build" content="152">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3643,25 +3643,36 @@ function wlPrice(w) {
   const px = q.price ?? q.nav ?? (s ? s.px : null), prev = q.prevClose, chg = px != null && prev ? (px / prev - 1) * 100 : s ? s.chg : null;
   return {px, chg};
 }
+function wlRow(w) {
+  const {px, chg} = wlPrice(w), mf = !!w.code;
+  return `<div class="li" data-a="go" data-v="mkt" data-p="${esc(w.id)}" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0">
+   <span style="width:38px;height:38px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-size:${mf ? 12 : 10.5}px;font-weight:800;background:${mf ? '#0B8F6F' : '#3B6FD8'};color:#fff">${mf ? 'MF' : esc((w.sym || '').slice(0, 4))}</span>
+   <div style="flex:1;min-width:0"><div class="t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc((w.short || w.name || '').replace(/\s+(Limited|Ltd\.?)$/i, ''))}</div><div class="d">${mf ? 'Mutual fund' : (w.ex || 'NSE') + ' · ' + esc(w.sym)}</div></div>
+   <div style="text-align:right;flex:none"><b style="font-size:14.5px">${px != null ? '₹' + Number(px).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '–'}</b><div style="font-size:12px;font-weight:600;color:${chg == null ? 'var(--mute)' : chg >= 0 ? 'var(--gain)' : 'var(--loss)'}">${chg == null ? '' : (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'}</div></div>
+   <button data-a="wlDel" data-p="${esc(w.id)}" aria-label="Remove" style="background:none;border:0;color:var(--mute);font-size:18px;padding:4px 0 4px 4px;cursor:pointer">×</button></div>`;
+}
+function vWatch() {
+  const W = S.watch || [], f = V.ui.wf || 'all', L = W.filter(w => f === 'all' || (f === 'mf') === !!w.code);
+  return backHeader('Watchlist', W.length ? W.length + ' items · tap a stock for its results' : 'Stocks and funds you follow') + `<div class="wrap">
+   <section class="card" style="display:flex;flex-direction:column;gap:8px"><input class="in" id="wlQ" placeholder="Search a stock or mutual fund to add" autocomplete="off" value="${esc(V.ui.wq || '')}"><div id="wlRes"></div></section>
+   ${W.length ? `<div class="row2"><div class="seg" style="grid-template-columns:repeat(3,1fr);flex:1">${[['all', 'All'], ['st', 'Stocks'], ['mf', 'Funds']].map(([v, l]) => `<button data-a="ui" data-k="wf" data-v="${v}" class="${f === v ? 'on' : ''}">${l}</button>`).join('')}</div><button class="chip" data-a="wlRefresh" style="height:36px;margin-left:8px;flex:none">Refresh</button></div>
+   <section class="card tight">${L.map(wlRow).join('') || '<div class="note" style="padding:12px 0">Nothing here.</div>'}</section>`
+   : `<div class="empty"><b>Your watchlist is empty</b><div class="note" style="margin-top:6px">Search above and tap + Watch. Tap a stock later to see its quarterly results, profit and loss, balance sheet and shareholding.</div></div>`}
+   <div class="note">Prices update with the market scan. Funds show the latest NAV.</div></div>`;
+}
+VIEWS.watch = vWatch;
 function homeWatch() {
   if (S.wlHome === false) return '';
-  const W = S.watch || [];
-  return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row2"><h2>Watchlist${W.length ? ' (' + W.length + ')' : ''}</h2>${W.length ? `<button class="chip" data-a="wlRefresh" style="height:30px;font-size:12px">Refresh</button>` : ''}</div>
-   <input class="in" id="wlQ" placeholder="🔍  Search any stock or mutual fund to add" autocomplete="off" value="${esc(V.ui.wq || '')}"><div id="wlRes"></div>
-   ${W.length ? `<div>${W.map(w => { const {px, chg} = wlPrice(w), mf = !!w.code;
-      return `<div class="li" data-a="go" data-v="mkt" data-p="${esc(w.id)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 0">
-       <span style="width:36px;height:36px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:${mf ? 'var(--pri2)' : 'var(--bluebg)'};color:${mf ? 'var(--pri)' : '#1E3A8A'}">${mf ? 'MF' : esc((w.sym || '').slice(0, 3))}</span>
-       <div style="flex:1;min-width:0"><div class="t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(w.short || w.name)}</div><div class="d">${mf ? 'Mutual fund' : (w.ex || 'NSE') + ': ' + esc(w.sym)}${!mf ? ' · results & business' : ''}</div></div>
-       <div style="text-align:right;flex:none"><b style="font-size:14px">${px != null ? '₹' + Number(px).toLocaleString('en-IN', {maximumFractionDigits: 2}) : '–'}</b><div style="font-size:12px;font-weight:600;color:${chg == null ? 'var(--mute)' : chg >= 0 ? 'var(--gain)' : 'var(--loss)'}">${chg == null ? '' : (chg >= 0 ? '▲ +' : '▼ ') + chg.toFixed(2) + '%'}</div></div>
-       <button data-a="wlDel" data-p="${esc(w.id)}" aria-label="Remove" style="background:none;border:0;color:var(--mute);font-size:18px;padding:4px 2px 4px 6px;cursor:pointer">×</button></div>`; }).join('')}</div>`
-    : `<div class="note">Nothing watched yet. Search above and tap a result to add it. Tap a stock to see its quarterly results, profit and loss, balance sheet and more.</div>`}</section>`;
+  const W = S.watch || [], w0 = W[0], p0 = w0 ? wlPrice(w0) : null;
+  const sub = W.length ? W.length + (W.length === 1 ? ' item' : ' items') + (w0 ? ' · ' + esc((w0.sym || w0.short || w0.name || '').split(' ').slice(0, 2).join(' ')) + (p0 && p0.chg != null ? ` <span style="color:${p0.chg >= 0 ? 'var(--gain)' : 'var(--loss)'}">${p0.chg >= 0 ? '▲' : '▼'}${Math.abs(p0.chg).toFixed(2)}%</span>` : '') : '') : 'Search and follow stocks and funds';
+  return `<button class="card" data-a="go" data-v="watch" style="text-align:left;cursor:pointer;display:flex;align-items:center;gap:12px;width:100%"><span style="width:42px;height:42px;border-radius:12px;background:#FDEBD3;display:flex;align-items:center;justify-content:center;flex:none;font-size:20px;color:#B45309">★</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px;color:var(--ink)">Watchlist</b><span class="sub" style="font-size:12.5px">${sub}</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a="wlRefresh"]'); if (!el) return; e.stopPropagation(); MK.at = 0; scanMarket(true); toast('Updating prices…');
 }, true);
 /* removing from the Home list should not open the stock */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-a="wlDel"]'); if (!el || V.view !== 'home') return; e.stopPropagation();
+  const el = e.target.closest('[data-a="wlDel"]'); if (!el || !['home', 'watch'].includes(V.view)) return; e.stopPropagation();
   S.watch = (S.watch || []).filter(w => w.id !== el.dataset.p); save(); render(); toast('Removed from watchlist');
 }, true);
 const _vHome18 = VIEWS.home;
@@ -3672,7 +3683,7 @@ VIEWS.home = vHome = function () {
 };
 /* added from Home: stay on Home */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-a="wlAdd"]'); if (!el || V.view !== 'home') return; e.stopPropagation();
+  const el = e.target.closest('[data-a="wlAdd"]'); if (!el || !['home', 'watch'].includes(V.view)) return; e.stopPropagation();
   const x = (V.ui.wl || [])[+el.dataset.p]; if (!x) return; S.watch = S.watch || [];
   if (S.watch.some(w => (w.sym || w.code) === (x.sym || x.code))) return toast('Already in your watchlist');
   S.watch.push({...x, id: 'w:' + (x.sym || x.code), short: x.short || x.name}); save(); V.ui.wq = ''; V.ui.wl = []; render(); toast('Added to watchlist'); MK.at = 0; scanMarket(true);
