@@ -145,7 +145,7 @@ def load_watch():
         if s:
             stocks[s] = ex
     mfs = [str(c).strip() for c in w.get('mfs', []) if str(c).strip()]
-    STATUS['watch'] = f'{len(stocks)} stocks, {len(mfs)} funds'
+    STATUS['watch'] = 'loaded' if (stocks or mfs) else 'empty'
     return stocks, mfs
 
 
@@ -307,6 +307,60 @@ def verdict_lite(sr, f, m, an, eg=None):
     conf = 'H' if have == 3 and sr['n'] >= 200 else 'M' if have >= 2 else 'L'
     return {'v': v, 'sc': sc, 'c': conf, 's1': rnd(sr['s1'], 2), 's2': rnd(sr['s2'], 2), 'r1': rnd(sr['r1'], 2), 'r2': rnd(sr['r2'], 2),
             'b': rnd(b, 1), 'top': at_top, 'sup': at_sup}
+
+
+def backtest(P, tickers, nifty, stocks):
+    """Replays the verdict rules on the last ~2 years: every 10 trading days, what would the verdict have been,
+    and how did the stock do against the Nifty over the next 3 months. Fundamentals use today's score."""
+    if nifty is None or len(nifty) < 340:
+        return None
+    idx = nifty.index
+    cols = {s: P[t].reindex(idx).ffill() for s, t in tickers.items() if t in P and s in stocks}
+    if not cols:
+        return None
+    C = pd.DataFrame(cols)
+    N = nifty.values.astype(float)
+    n = len(idx)
+    H = 63
+    res = {}
+    dates = list(range(260, n - H, 10))
+    for t in dates:
+        if not time_ok(0.7):
+            break
+        feats = {}
+        for s in C.columns:
+            p = C[s].values[:t + 1]
+            p = p[~np.isnan(p)]
+            if len(p) < 254:
+                continue
+            feats[s] = (p, p[-22] / p[-253] - 1, p[-1] / p[-127] - 1, p[-1] / p[-252:].max() - 1, p[-1] / p[-200:].mean() - 1)
+        if len(feats) < 50:
+            continue
+        ranks = []
+        for k in range(1, 5):
+            order = sorted(feats, key=lambda s: feats[s][k])
+            ranks.append({s: i / (len(order) - 1) * 100 for i, s in enumerate(order)})
+        nf = N[t + H] / N[t] - 1
+        for s, (p, *_r) in feats.items():
+            m = sum(r[s] for r in ranks) / 4
+            sr = sr_calc(list(p))
+            v = verdict_lite(sr, stocks[s].get('f'), m, None)
+            if not v:
+                continue
+            a, b = C[s].values[t], C[s].values[t + H]
+            if not (a > 0 and b > 0):
+                continue
+            ex = (b / a - 1) - nf
+            r = res.setdefault(v['v'], [0, 0.0, 0])
+            r[0] += 1
+            r[1] += ex
+            r[2] += ex > 0
+    if not res:
+        return None
+    by = {v: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for v, r in res.items()}
+    STATUS['backtest'] = f"{len(dates)} dates · " + ', '.join(f"{v} {d['ex']:+.1f}%" for v, d in sorted(by.items(), key=lambda x: -x[1]['ex']))
+    return {'from': str(idx[260].date()), 'to': str(idx[min(n - 1, dates[-1] + H)].date()), 'h': '3 months', 'by': by,
+            'note': 'Rules replayed every 2 weeks on Nifty 500 prices; fundamentals use today\'s scores, analysts left out.'}
 
 
 MOM_W = {'r12': .35, 'r6': .25, 'tr': .25, 'hi': .15}
@@ -1341,7 +1395,12 @@ def main():
     # events + news for the watch list
     ev, news = {}, {}
     nse = NSE()
-    focus = list(watch_st)
+    # privacy: the public data file should not reveal which stocks are yours, so the same news and events
+    # are collected for the 40 largest companies and today's opportunities as well, in alphabetical order
+    prev = jload(DATA / 'engine.json', {})
+    big = sorted([s for s in stocks if (stocks[s].get('fd') or {}).get('mc')], key=lambda s: -stocks[s]['fd']['mc'])[:40]
+    crowd = big + [o['s'] for o in opp]
+    focus = sorted(set(list(watch_st) + [s for s in crowd if s in tickers]))
     log('events and news for', len(focus), 'stocks')
     for s in focus:
         if not time_ok(0.85):
@@ -1363,6 +1422,21 @@ def main():
     STATUS.setdefault('events', f'{sum(len(v) for v in ev.values())} events · NSE ' +
                       ('ok' if nse.ok and nse.fails < 3 else 'unavailable'))
     STATUS['news'] = f'{sum(len(v) for v in news.values())} headlines'
+    # results guard: no Buy in the 5 days before results; flag ex-dividend dates
+    soon = str(TODAY + dt.timedelta(days=5))
+    for s, L in ev.items():
+        sr = (stocks.get(s) or {}).get('sr')
+        if not sr:
+            continue
+        for d, typ, *_x in L:
+            if str(TODAY) <= d <= soon:
+                if typ == 'Results':
+                    sr['res'] = d
+                    if sr['v'] in ('Buy', 'Accumulate'):
+                        sr['v'] = 'Wait for results'
+                elif typ == 'Dividend':
+                    sr['exd'] = d
+    opp = [o for o in opp if stocks[o['s']]['sr']['v'] == 'Buy']
     mkt = {}
     try:
         mkt['news'] = google_news('Sensex Nifty stock market today', keep_days=3, limit=8)
@@ -1380,7 +1454,11 @@ def main():
         nifty_s.index = pd.to_datetime(nifty_s.index)
         if nifty_s.index.tz is not None:
             nifty_s.index = nifty_s.index.tz_convert(None)
-    for code in watch_mf:
+    crowd_mf = [str(f['c']) for b in (prev.get('fu') or {}).values() for f in (b.get('top') or [])[:3]]
+    mine = set(watch_mf)
+    for code in sorted(set(watch_mf) | set(crowd_mf)):
+        if code not in mine and not time_ok(0.75):
+            continue
         try:
             meta, s = mf_series(code)
             if len(s) < 30:
@@ -1397,7 +1475,7 @@ def main():
                 items, src = manual_holdings(code), 'your file'
                 if not items:
                     items, src = groww_holdings(name), 'Groww'
-                if not items and (not hc or NOW.timestamp() - hc.get('t', 0) > 25 * 86400):
+                if not items and code in mine and (not hc or NOW.timestamp() - hc.get('t', 0) > 25 * 86400):
                     items, src = ai_holdings(name), 'AI search'
                 if items:
                     hc = {'t': NOW.timestamp(), 'src': src, 'items': items}
@@ -1421,7 +1499,7 @@ def main():
             log('  fund failed', code, type(e).__name__, e)
     jsave(CACHE / 'mf_holdings.json', hcache)
     jsave(CACHE / 'namemap.json', namemap)
-    STATUS['funds'] = f"{len(mfs)} of {len(watch_mf)} · holdings for {sum('hold' in v for v in mfs.values())}"
+    STATUS['funds'] = f"{len(mfs)} funds · holdings for {sum('hold' in v for v in mfs.values())}"
 
     fu, fr = {}, {}
     try:
@@ -1445,6 +1523,11 @@ def main():
     except Exception as e:
         log('nfo failed:', type(e).__name__, e)
 
+    bt = None
+    try:
+        bt = backtest(P, tickers, nifty, stocks)
+    except Exception as e:
+        log('backtest failed', type(e).__name__, e)
     ix = {}
     if nifty is not None:
         f = mom_features(nifty)
@@ -1453,7 +1536,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 

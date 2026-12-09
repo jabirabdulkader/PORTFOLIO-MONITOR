@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="154">
+<meta name="app-build" content="155">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3808,7 +3808,7 @@ function bizNums(sym) { // quarterly figures etc. from the Business & results da
   const sh = d.t.shareholding; if (sh) { const pr = sh.rows.find(r => /^promoter/i.test(r[0])); if (pr) { const v = pr[1].map(bnum).filter(x => x != null); if (v.length >= 2) o.promChg = v[v.length - 1] - v[Math.max(0, v.length - 5)]; } }
   o.pros = (d.pros || []).length; o.cons = (d.cons || []).length; return o;
 }
-function verdictFull(h) {
+let verdictFull = function (h) {
   if (!h || !h.sym) return null;
   const e = ENG && ENG.stocks ? ENG.stocks[h.sym] : null, ser = priceSeries(h);
   const sr = ser.real ? srCalc(ser.pts) : null;
@@ -3858,7 +3858,7 @@ function verdictFull(h) {
     ['Price position', atSup ? 1 : atTop || over ? -1 : 0, atSup ? 'at support (good entry)' : atTop ? 'near the top (wait)' : over ? 'overbought' : 'middle of range']];
   return {v, sc, c: conf, why, checks, miss, px, s1: sr.s1, s2: sr.s2, r1: sr.r1, r2: sr.r2, band: b, buyLo, buyHi, stop, hi52: sr.hi52, tg: an && an.tg, atTop, atSup, sr};
 }
-const VD_COL = v => /^Buy$|Accumulate/.test(v) ? ['#0B8F6F', '#E3F5EE'] : v === 'Buy on dip' ? ['#B45309', '#FDEBD3'] : /Sell|Reduce/.test(v) ? ['#B42318', '#FDE7E4'] : ['#5B6472', '#EEF0F3'];
+let VD_COL = v => /^Buy$|Accumulate/.test(v) ? ['#0B8F6F', '#E3F5EE'] : v === 'Buy on dip' ? ['#B45309', '#FDEBD3'] : /Sell|Reduce/.test(v) ? ['#B42318', '#FDE7E4'] : ['#5B6472', '#EEF0F3'];
 const vdTag = v => { if (!v) return ''; const [c, bg] = VD_COL(v); return `<span style="display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:8px;background:${bg};color:${c};white-space:nowrap">${esc(v)}</span>`; };
 function srChart(h, V2) {
   const pts = priceSeries(h).pts.slice(-250); if (pts.length < 30) return '';
@@ -3872,7 +3872,7 @@ function srChart(h, V2) {
    <circle cx="${X(pts.length - 1).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="4" fill="#3B6FD8" stroke="#fff" stroke-width="1.5"/></svg>
    <div class="sub" style="font-size:11px;display:flex;gap:12px;flex-wrap:wrap"><span><span style="color:#0B8F6F">■</span> Buy zone</span><span style="color:#0B8F6F">━ Support</span><span style="color:#B42318">━ Resistance</span><span style="color:#B42318">┅ Stop loss</span><span>1 year</span></div>`;
 }
-function verdictCard(h) {
+let verdictCard = function (h) {
   const V2 = verdictFull(h); if (!V2) return '';
   const [c, bg] = VD_COL(V2.v), confL = {H: 'High', M: 'Medium', L: 'Low'}[V2.c];
   const kv = (k, v, col) => `<div style="background:var(--line2);border-radius:10px;padding:8px 10px"><div class="sub" style="font-size:11px">${k}</div><b style="font-size:14px;${col ? 'color:' + col : ''}">${v}</b></div>`;
@@ -3926,6 +3926,46 @@ alertSpec = function () {
 const _onNotifOpen19 = window.onNotifOpen;
 window.onNotifOpen = v => { const sv = String(v || ''); if (sv.startsWith('mkt:')) { V.stack = []; V.ui = {}; V.view = 'home'; go('mkt', sv.slice(4)); return; }
   if (sv.startsWith('idea:')) { V.stack = []; V.ui = {}; V.view = 'home'; openIdea('s', sv.slice(5)); return; } _onNotifOpen19(v); };
+
+/* ---- v1.9.1 results guard, history check, position size ---- */
+const VD_COL0 = VD_COL;
+VD_COL = v => v === 'Wait for results' ? ['#B45309', '#FDEBD3'] : VD_COL0(v);
+const _verdictFull191 = verdictFull;
+verdictFull = function (h) {
+  const r = _verdictFull191(h); if (!r || !h || !h.sym) return r;
+  const L = (ENG && ENG.ev && ENG.ev[h.sym]) || [], lim = addD(todayIso, 5);
+  const res = L.find(x => x[1] === 'Results' && x[0] >= todayIso && x[0] <= lim), exd = L.find(x => x[1] === 'Dividend' && x[0] >= todayIso && x[0] <= lim);
+  if (res && ['Buy', 'Accumulate'].includes(r.v)) { r.v = 'Wait for results'; r.why = r.why.replace(' Good place to buy, with a stop loss just below support.', ' The price is at a good level, but').replace(' You can buy a little; better prices near support.', ' The price is fine, but'); r.why += ` results are due on ${fd(res[0])}: prices often jump 5–10% either way, so wait until they are out.`; }
+  else if (res) r.why += ` Results on ${fd(res[0])}.`;
+  if (exd) r.why += ` Ex-dividend on ${fd(exd[0])}: the price drops by about the dividend that day.`;
+  if (res && r.checks) r.checks.push(['Results date', -1, 'results on ' + fd(res[0])]);
+  return r;
+};
+function sizeFor(h, V2) {
+  if (!['Buy', 'Accumulate', 'Buy on dip', 'Wait for results'].includes(V2.v) || !V2.buyLo) return '';
+  const A = calcAll(), NW = A.val || 0; if (!NW) return '';
+  const held = A.act.filter(x => x.h.sym === h.sym).reduce((s, x) => s + (x.val || 0), 0);
+  let room = Math.max(0, NW * 0.06 - held), warn = '';
+  const sec = (ENG && ENG.stocks && ENG.stocks[h.sym] && ENG.stocks[h.sym].sec) || h.sector || '';
+  try { const X = xray(), row = X.sec.find(s => s[0] === sec); if (row && X.eq && row[1] / X.eq > 0.25) { room *= 0.5; warn = ` You already have ${Math.round(row[1] / X.eq * 100)}% of your shares in ${sec}, so the size is halved.`; } } catch (e) { }
+  if (room < 500) return `<div style="background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45"><b>How much:</b> you already hold ${inr(held, 0)} of this stock (about ${Math.round(held / NW * 100)}% of your portfolio). Don't add more; keep one stock under 6%.</div>`;
+  const entry = V2.atSup ? V2.px : V2.buyHi, sh = Math.floor(room / entry); if (sh < 1) return '';
+  const p1 = Math.ceil(sh / 2), risk = sh * Math.max(0, entry - V2.stop);
+  return `<div style="background:var(--line2);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.5"><b>How much:</b> up to <b>${inr(sh * entry, 0)}</b> (${sh} shares), about ${Math.round(sh * entry / NW * 100)}% of your portfolio${held ? ', counting what you already hold' : ''}.
+    Buy in two parts: <b>${p1} shares</b> ${V2.v === 'Buy' || V2.v === 'Accumulate' ? 'now' : 'when it reaches'} ${inr(V2.buyLo, 0)}–${inr(V2.buyHi, 0)}, the rest only if it holds above support.
+    If the stop loss ${inr(V2.stop, 0)} is hit, the loss is about <b style="color:var(--loss)">${inr(risk, 0)}</b> (${(risk / NW * 100).toFixed(1)}% of your portfolio).${warn}</div>`;
+}
+function btLine(v) {
+  const b = ENG && ENG.bt; if (!b || !b.by) return ''; const r = b.by[v]; if (!r || r.n < 20) return '';
+  const nf = (b.by.Buy && b.by.Sell) ? ` (Buy ${b.by.Buy.ex >= 0 ? '+' : ''}${b.by.Buy.ex}% vs Sell ${b.by.Sell.ex >= 0 ? '+' : ''}${b.by.Sell.ex}%)` : '';
+  return `<div class="sub" style="font-size:11.5px;line-height:1.45">Track record: over ${fd(b.from)} – ${fd(b.to)}, stocks rated "${esc(v)}" did <b style="color:${r.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${r.ex >= 0 ? '+' : ''}${r.ex}%</b> vs the Nifty over the next 3 months on average and beat it ${r.hit}% of the time (${r.n.toLocaleString('en-IN')} cases)${nf}.</div>`;
+}
+const _verdictCard191 = verdictCard;
+verdictCard = function (h) {
+  const html = _verdictCard191(h); if (!html) return html; const V2 = verdictFull(h); if (!V2) return html;
+  const extra = sizeFor(h, V2) + btLine(V2.v);
+  return extra ? html.replace('<div class="sub" style="font-size:11px">Rules:', extra + '<div class="sub" style="font-size:11px">Rules:') : html;
+};
 
 autoSnapshot();
 applyTheme();
