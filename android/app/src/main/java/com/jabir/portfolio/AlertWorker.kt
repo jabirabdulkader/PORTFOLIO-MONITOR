@@ -158,9 +158,11 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) 
                     else if (!lo.isNaN() && !hi.isNaN() && p <= hi && sc >= 50 && v != "Sell" && v != "Reduce")
                         notify(zk + "buy:" + today, "$name is in its buy zone",
                             "$name is at ${money(p)}, inside the buy zone ${money(lo)}–${money(hi)}. Verdict: $v (score $sc). Stop loss ${money(stop)}.", open)
-                    else if (!res.isNaN() && p >= res * 0.99)
-                        notify(zk + "top:" + today, "$name is near resistance",
-                            "$name is at ${money(p)}, near resistance ${money(res)}. " + (if (held && (v == "Reduce" || v == "Sell")) "Consider booking some profit." else "Don't add now; wait for the buy zone" + (if (!lo.isNaN()) " ${money(lo)}–${money(hi)}." else "."), open)
+                    else if (!res.isNaN() && p >= res * 0.99) {
+                        val zoneTxt = if (!lo.isNaN()) " ${money(lo)}–${money(hi)}." else "."
+                        val advice = if (held && (v == "Reduce" || v == "Sell")) "Consider booking some profit." else "Don't add now; wait for the buy zone$zoneTxt"
+                        notify(zk + "top:" + today, "$name is near resistance", "$name is at ${money(p)}, near resistance ${money(res)}. $advice", open)
+                    }
                 }
                 if (needAlert) for (j in 0 until alerts.length()) {
                     val a = alerts.getJSONObject(j)
