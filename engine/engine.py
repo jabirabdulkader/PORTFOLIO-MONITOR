@@ -351,16 +351,21 @@ def backtest(P, tickers, nifty, stocks):
             if not (a > 0 and b > 0):
                 continue
             ex = (b / a - 1) - nf
-            r = res.setdefault(v['v'], [0, 0.0, 0])
-            r[0] += 1
-            r[1] += ex
-            r[2] += ex > 0
+            sb = 'sc<35' if v['sc'] < 35 else 'sc35-50' if v['sc'] < 50 else 'sc50-65' if v['sc'] < 65 else 'sc65+'
+            loc = 'top' if v['top'] else 'sup' if v['sup'] else 'mid'
+            for key in (v['v'], sb, 'loc:' + loc, sb + '|' + loc):
+                r = res.setdefault(key, [0, 0.0, 0])
+                r[0] += 1
+                r[1] += ex
+                r[2] += ex > 0
     if not res:
         return None
-    by = {v: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for v, r in res.items()}
+    allv = {v: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for v, r in res.items()}
+    by = {k: x for k, x in allv.items() if not k.startswith(('sc', 'loc:'))}
     STATUS['backtest'] = f"{len(dates)} dates · " + ', '.join(f"{v} {d['ex']:+.1f}%" for v, d in sorted(by.items(), key=lambda x: -x[1]['ex']))
+    by_diag = {k: x for k, x in allv.items() if k.startswith(('sc', 'loc:'))}
     return {'from': str(idx[260].date()), 'to': str(idx[min(n - 1, dates[-1] + H)].date()), 'h': '3 months', 'by': by,
-            'note': 'Rules replayed every 2 weeks on Nifty 500 prices; fundamentals use today\'s scores, analysts left out.'}
+            'note': 'Rules replayed every 2 weeks on Nifty 500 prices; fundamentals use today\'s scores, analysts left out.', 'diag': by_diag}
 
 
 MOM_W = {'r12': .35, 'r6': .25, 'tr': .25, 'hi': .15}
