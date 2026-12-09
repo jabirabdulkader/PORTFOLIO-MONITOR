@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="150">
+<meta name="app-build" content="151">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3588,7 +3588,7 @@ VIEWS.home = vHome = function () {
 
 /* ---- v1.7 Clean Home: only net worth + All features; other cards move to their own screens ---- */
 const HOME_MOVE = {holdings: ['Prices auto-update', 'Top performers'], reports: ['My XIRR'], advisor: ['Rebalance check', 'Allocation vs target'], events: ['Next 7 days', 'Upcoming maturity']};
-const HOME_KEEP = ['All features', 'Jabir Abdulkader'];
+const HOME_KEEP = ['All features', 'Watchlist', 'Jabir Abdulkader'];
 let HOME_SEC_CACHE = null;
 function homeSecs() { // render the full Home once and keep its sections, so other screens can show them
   if (HOME_SEC_CACHE && HOME_SEC_CACHE.t === RENDER_N) return HOME_SEC_CACHE.m;
@@ -3636,6 +3636,126 @@ VIEWS.homeEdit = function () {
   const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w) return h; w.insertAdjacentHTML('afterbegin', card); return d.innerHTML;
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a="homeMode"]'); if (!el) return; e.stopPropagation(); S.homeFull = el.dataset.v === 'full'; HOME_KEYS.length = 0; save(); render(); }, true);
+
+/* ======================= v1.8 Watchlist on Home + business results for stocks ======================= */
+function wlPrice(w) {
+  const q = MK.q[w.id] || {}, s = w.sym && ENG && ENG.stocks ? ENG.stocks[w.sym] : null;
+  const px = q.price ?? q.nav ?? (s ? s.px : null), prev = q.prevClose, chg = px != null && prev ? (px / prev - 1) * 100 : s ? s.chg : null;
+  return {px, chg};
+}
+function homeWatch() {
+  if (S.wlHome === false) return '';
+  const W = S.watch || [];
+  return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row2"><h2>Watchlist${W.length ? ' (' + W.length + ')' : ''}</h2>${W.length ? `<button class="chip" data-a="wlRefresh" style="height:30px;font-size:12px">Refresh</button>` : ''}</div>
+   <input class="in" id="wlQ" placeholder="🔍  Search any stock or mutual fund to add" autocomplete="off" value="${esc(V.ui.wq || '')}"><div id="wlRes"></div>
+   ${W.length ? `<div>${W.map(w => { const {px, chg} = wlPrice(w), mf = !!w.code;
+      return `<div class="li" data-a="go" data-v="mkt" data-p="${esc(w.id)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 0">
+       <span style="width:36px;height:36px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:${mf ? 'var(--pri2)' : 'var(--bluebg)'};color:${mf ? 'var(--pri)' : '#1E3A8A'}">${mf ? 'MF' : esc((w.sym || '').slice(0, 3))}</span>
+       <div style="flex:1;min-width:0"><div class="t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(w.short || w.name)}</div><div class="d">${mf ? 'Mutual fund' : (w.ex || 'NSE') + ': ' + esc(w.sym)}${!mf ? ' · results & business' : ''}</div></div>
+       <div style="text-align:right;flex:none"><b style="font-size:14px">${px != null ? '₹' + Number(px).toLocaleString('en-IN', {maximumFractionDigits: 2}) : '–'}</b><div style="font-size:12px;font-weight:600;color:${chg == null ? 'var(--mute)' : chg >= 0 ? 'var(--gain)' : 'var(--loss)'}">${chg == null ? '' : (chg >= 0 ? '▲ +' : '▼ ') + chg.toFixed(2) + '%'}</div></div>
+       <button data-a="wlDel" data-p="${esc(w.id)}" aria-label="Remove" style="background:none;border:0;color:var(--mute);font-size:18px;padding:4px 2px 4px 6px;cursor:pointer">×</button></div>`; }).join('')}</div>`
+    : `<div class="note">Nothing watched yet. Search above and tap a result to add it. Tap a stock to see its quarterly results, profit and loss, balance sheet and more.</div>`}</section>`;
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="wlRefresh"]'); if (!el) return; e.stopPropagation(); MK.at = 0; scanMarket(true); toast('Updating prices…');
+}, true);
+/* removing from the Home list should not open the stock */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="wlDel"]'); if (!el || V.view !== 'home') return; e.stopPropagation();
+  S.watch = (S.watch || []).filter(w => w.id !== el.dataset.p); save(); render(); toast('Removed from watchlist');
+}, true);
+const _vHome18 = VIEWS.home;
+VIEWS.home = vHome = function () {
+  const h = _vHome18.apply(this, arguments), card = homeWatch(); if (!card) return h;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return h;
+  w.children[0].insertAdjacentHTML('afterend', card); return d.innerHTML;
+};
+/* added from Home: stay on Home */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="wlAdd"]'); if (!el || V.view !== 'home') return; e.stopPropagation();
+  const x = (V.ui.wl || [])[+el.dataset.p]; if (!x) return; S.watch = S.watch || [];
+  if (S.watch.some(w => (w.sym || w.code) === (x.sym || x.code))) return toast('Already in your watchlist');
+  S.watch.push({...x, id: 'w:' + (x.sym || x.code), short: x.short || x.name}); save(); V.ui.wq = ''; V.ui.wl = []; render(); toast('Added to watchlist'); MK.at = 0; scanMarket(true);
+}, true);
+
+/* ---- business data and results (from screener.in, read on the phone) ---- */
+const BIZ = {};
+try { Object.assign(BIZ, JSON.parse(localStorage.getItem('biz') || '{}')); } catch (e) { }
+function bizSave() { try { const k = Object.keys(BIZ).filter(s => BIZ[s].st === 'ok').sort((a, b) => BIZ[b].at - BIZ[a].at).slice(0, 15); localStorage.setItem('biz', JSON.stringify(Object.fromEntries(k.map(s => [s, BIZ[s]])))); } catch (e) { } }
+const txt = el => el ? el.textContent.replace(/ /g, ' ').replace(/\s+/g, ' ').trim() : '';
+function bizTable(tbl) {
+  if (!tbl) return null;
+  const head = [...tbl.querySelectorAll('thead th')].map(txt).slice(1);
+  const rows = [...tbl.querySelectorAll('tbody tr')].map(tr => { const c = [...tr.children]; return [txt(c[0]).replace(/\s*\+\s*$/, ''), c.slice(1).map(txt)]; }).filter(r => r[0] && !/raw pdf/i.test(r[0]) && r[1].some(v => v));
+  return head.length && rows.length ? {head, rows} : null;
+}
+function bizParse(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), sec = id => doc.getElementById(id), o = {};
+  o.name = txt(doc.querySelector('h1'));
+  o.about = txt(doc.querySelector('.company-profile .about p') || doc.querySelector('.about p'));
+  o.ratios = [...doc.querySelectorAll('#top-ratios li')].map(li => [txt(li.querySelector('.name')), txt(li.querySelector('.value'))]).filter(r => r[0]);
+  o.pros = [...doc.querySelectorAll('.pros li')].map(txt).filter(Boolean); o.cons = [...doc.querySelectorAll('.cons li')].map(txt).filter(Boolean);
+  o.t = {};
+  for (const id of ['quarters', 'profit-loss', 'balance-sheet', 'cash-flow', 'ratios']) { const s = sec(id); const t = s && bizTable(s.querySelector('table.data-table') || s.querySelector('table')); if (t) o.t[id] = t; }
+  const sh = doc.querySelector('#quarterly-shp table') || (sec('shareholding') && sec('shareholding').querySelector('table')); const st = bizTable(sh); if (st) o.t.shareholding = st;
+  const pl = sec('profit-loss'); o.growth = pl ? [...pl.querySelectorAll('table.ranges-table')].map(t => ({title: txt(t.querySelector('th')), rows: [...t.querySelectorAll('tr')].slice(1).map(tr => [...tr.children].map(txt)).filter(r => r.length === 2)})).filter(g => g.title && g.rows.length) : [];
+  return o;
+}
+async function bizFetch(sym, force) {
+  const b = BIZ[sym]; if (!force && b && (b.st === 'load' || (b.st === 'ok' && Date.now() - b.at < 20 * 3600e3))) return;
+  BIZ[sym] = {...(b || {}), st: 'load'}; render();
+  try {
+    let d = null, cons = true;
+    try { d = bizParse(await nget('https://www.screener.in/company/' + encodeURIComponent(sym) + '/consolidated/')); } catch (e) { }
+    const empty = x => !x || !x.t.quarters || x.t.quarters.rows.every(r => r[1].every(v => !v || v === '0'));
+    if (empty(d)) { cons = false; d = bizParse(await nget('https://www.screener.in/company/' + encodeURIComponent(sym) + '/')); }
+    if (!d || (!d.ratios.length && !Object.keys(d.t).length)) throw 0;
+    BIZ[sym] = {st: 'ok', at: Date.now(), cons, d}; bizSave();
+  } catch (e) { BIZ[sym] = {...(b || {}), st: b && b.d ? 'ok' : 'err'}; if (!b || !b.d) toast('Could not load company results'); }
+  if (V.view === 'mkt') render();
+}
+const BIZ_TABS = [['quarters', 'Quarterly results'], ['profit-loss', 'Profit & loss'], ['balance-sheet', 'Balance sheet'], ['cash-flow', 'Cash flow'], ['ratios', 'Ratios'], ['shareholding', 'Shareholding']];
+const bnum = s => { const v = parseFloat(String(s).replace(/[,%₹\s]/g, '')); return isFinite(v) ? v : null; };
+function bizBars(t) { // quarterly sales and net profit, last 8 quarters
+  const row = rx => (t.rows.find(r => rx.test(r[0])) || [null, []])[1];
+  const S1 = row(/^(sales|revenue)/i).map(bnum), P1 = row(/^net profit/i).map(bnum), H = t.head;
+  const n = Math.min(8, H.length), i0 = H.length - n; if (!S1.length) return '';
+  const sv = S1.slice(i0), pv = P1.slice(i0), mx = Math.max(1, ...sv.filter(v => v != null).map(Math.abs), ...pv.filter(v => v != null).map(Math.abs));
+  const W = 320, Hh = 120, bw = W / n;
+  return `<svg viewBox="0 0 ${W} ${Hh + 30}" width="100%" style="display:block">${sv.map((v, i) => { const x = i * bw, h1 = v != null ? Math.abs(v) / mx * Hh : 0, p = pv[i], h2 = p != null ? Math.abs(p) / mx * Hh : 0;
+    return `<rect x="${x + bw * .12}" y="${Hh - h1}" width="${bw * .36}" height="${h1}" rx="3" fill="#3B6FD8"/><rect x="${x + bw * .52}" y="${Hh - h2}" width="${bw * .36}" height="${h2}" rx="3" fill="${p != null && p < 0 ? '#B42318' : '#0B8F6F'}"/>
+     <text x="${x + bw / 2}" y="${Hh + 14}" font-size="9" text-anchor="middle" fill="currentColor" opacity=".6">${esc(H[i0 + i].replace(/^(\w{3}) 20(\d\d)$/, '$1 $2'))}</text>`; }).join('')}
+   <text x="0" y="${Hh + 28}" font-size="10" fill="#3B6FD8">■ Sales</text><text x="60" y="${Hh + 28}" font-size="10" fill="#0B8F6F">■ Net profit</text><text x="${W}" y="${Hh + 28}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">₹ crore</text></svg>`;
+}
+function bizCard(h) {
+  const sym = h.sym, b = BIZ[sym];
+  if (!b || (!b.d && b.st !== 'err')) { if (NATIVE && (!b || b.st !== 'load')) setTimeout(() => bizFetch(sym), 0); }
+  const head = `<div class="row2"><h2>Business & results</h2>${b && b.d ? `<button class="chip" data-a="bizRe" data-p="${esc(sym)}" style="height:30px;font-size:12px">${b.st === 'load' ? 'Updating…' : 'Refresh'}</button>` : ''}</div>`;
+  if (!NATIVE && !(b && b.d)) return `<section class="card">${head}<div class="note">Open the app on your phone to load quarterly results and financials.</div></section>`;
+  if (!b || !b.d) return `<section class="card">${head}<div class="note">${b && b.st === 'err' ? 'Could not load results. <button class="chip" data-a="bizRe" data-p="' + esc(sym) + '" style="height:30px">Try again</button>' : 'Loading results, profit & loss, balance sheet…'}</div></section>`;
+  const d = b.d, tab = V.ui.biz && d.t[V.ui.biz] ? V.ui.biz : Object.keys(d.t)[0], t = d.t[tab];
+  const cols = t ? t.head.map((x, i) => i).reverse() : []; // newest first
+  const isPct = /shareholding/.test(tab);
+  return `<section class="card" style="display:flex;flex-direction:column;gap:10px">${head}
+   ${d.ratios.length ? `<div class="grid2">${d.ratios.map(([k, v]) => `<div class="kpi" style="padding:9px 11px"><div class="k" style="text-transform:none;font-size:11px">${esc(k)}</div><div class="v" style="font-size:14px">${esc(v)}</div></div>`).join('')}</div>` : ''}
+   ${d.t.quarters ? `<div><div class="sub" style="font-size:12px;margin-bottom:4px">Last ${Math.min(8, d.t.quarters.head.length)} quarters</div>${bizBars(d.t.quarters)}</div>` : ''}
+   <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">${BIZ_TABS.filter(([k]) => d.t[k]).map(([k, l]) => `<button class="chip ${tab === k ? 'on' : ''}" data-a="ui" data-k="biz" data-v="${k}" style="height:32px;flex:none;font-size:12.5px">${l}</button>`).join('')}</div>
+   ${t ? `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line2);border-radius:12px"><table style="border-collapse:collapse;font-size:12px;min-width:100%">
+     <tr><th style="position:sticky;left:0;background:var(--card);text-align:left;padding:8px;border-bottom:1px solid var(--line2);min-width:120px">${isPct ? '%' : '₹ crore'}</th>${cols.map(i => `<th style="padding:8px;white-space:nowrap;text-align:right;border-bottom:1px solid var(--line2);color:var(--mute);font-weight:600">${esc(t.head[i])}</th>`).join('')}</tr>
+     ${t.rows.map(([l, v]) => { const neg = x => /^-/.test(x || ''); return `<tr><td style="position:sticky;left:0;background:var(--card);padding:7px 8px;border-bottom:1px solid var(--line2);font-weight:${/net profit|^sales|^revenue|^eps|total/i.test(l) ? 700 : 400};white-space:nowrap">${esc(l)}</td>${cols.map(i => `<td style="padding:7px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line2);${neg(v[i]) ? 'color:var(--loss)' : ''}">${esc(v[i] || '')}</td>`).join('')}</tr>`; }).join('')}</table></div>
+     <div class="sub" style="font-size:11px">Newest first · scroll sideways for older periods · ${b.cons ? 'consolidated' : 'standalone'} figures</div>` : ''}
+   ${d.growth && d.growth.length ? `<div class="grid2">${d.growth.map(g => `<div style="background:var(--line2);border-radius:12px;padding:9px 11px"><div class="sub" style="font-size:11px;font-weight:700">${esc(g.title)}</div>${g.rows.map(r => `<div class="row2" style="font-size:12px;margin-top:3px"><span class="sub">${esc(r[0].replace(':', ''))}</span><b>${esc(r[1])}</b></div>`).join('')}</div>`).join('')}</div>` : ''}
+   ${d.pros.length || d.cons.length ? `<div style="display:grid;gap:8px">${d.pros.length ? `<div style="background:var(--pri2);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45"><b style="color:var(--gain)">Strengths</b>${d.pros.map(p => `<div>• ${esc(p)}</div>`).join('')}</div>` : ''}${d.cons.length ? `<div style="background:var(--lossbg);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45"><b style="color:var(--loss)">Weak points</b>${d.cons.map(p => `<div>• ${esc(p)}</div>`).join('')}</div>` : ''}</div>` : ''}
+   ${d.about ? `<details><summary style="cursor:pointer;font-weight:700;font-size:13.5px">About the company</summary><div class="note" style="margin-top:6px;line-height:1.5">${esc(d.about)}</div></details>` : ''}
+   <div class="sub" style="font-size:11px">Source: <a href="https://www.screener.in/company/${esc(sym)}/${b.cons ? 'consolidated/' : ''}" style="color:var(--pri)">screener.in</a> · loaded ${fd(iso(new Date(b.at)))} · strengths and weak points are computer-generated.</div></section>`;
+}
+document.addEventListener('click', e => { const el = e.target.closest('[data-a="bizRe"]'); if (!el) return; e.stopPropagation(); bizFetch(el.dataset.p, true); }, true);
+const _vMkt18 = VIEWS.mkt;
+VIEWS.mkt = function () {
+  const html = _vMkt18.apply(this, arguments), h = mkFind(V.p); if (!h || !h.sym) return html;
+  const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return html;
+  w.children[0].insertAdjacentHTML('afterend', bizCard(h)); return d.innerHTML;
+};
 
 autoSnapshot();
 applyTheme();
