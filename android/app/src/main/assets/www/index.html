@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="155">
+<meta name="app-build" content="156">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3832,7 +3832,7 @@ let verdictFull = function (h) {
   const atHigh = !sr.r1 && px >= sr.hi52 * (1 - b / 100), atTop = atHigh || (dR != null && dR <= b), atSup = dS != null && dS <= b;
   const over = sr.rsi > 72 || (sr.d50 && px / sr.d50 - 1 > 0.12), broke = sr.d200 && px < sr.d200 * 0.97;
   const breakout = atHigh && T0 && T0.volVs20d >= 1.5;
-  let v; if (sc < 35 || (broke && sc < 50)) v = 'Sell'; else if (sc >= 65) v = atTop || over ? 'Buy on dip' : atSup ? 'Buy' : 'Accumulate';
+  let v; if (sc < 35) v = 'Sell'; else if (sc >= 65) v = atTop || over ? 'Buy on dip' : atSup ? 'Buy' : 'Accumulate';
   else if (sc >= 50) v = atSup && !over ? 'Accumulate' : 'Hold'; else v = atTop ? 'Reduce' : 'Hold';
   let block = '';
   if (B && (B.lossQ || B.fall2) && ['Buy', 'Accumulate'].includes(v)) { v = 'Hold'; block = B.lossQ ? 'the latest quarter was a loss' : 'profit fell two quarters in a row'; }

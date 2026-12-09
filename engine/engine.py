@@ -294,7 +294,7 @@ def verdict_lite(sr, f, m, an, eg=None):
     at_sup = sr['s1'] is not None and (px / sr['s1'] - 1) * 100 <= b
     over = sr['rsi'] > 72 or (px / sr['d50'] - 1) > 0.12
     broke = sr['d200'] is not None and px < sr['d200'] * 0.97
-    if sc < 35 or (broke and sc < 50):
+    if sc < 35:  # backtest: 'price below 200-day' alone did not predict further falls
         v = 'Sell'
     elif sc >= 65:
         v = 'Buy on dip' if at_top or over else 'Buy' if at_sup else 'Accumulate'
