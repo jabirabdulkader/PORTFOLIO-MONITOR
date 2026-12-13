@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="159">
+<meta name="app-build" content="160">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3780,20 +3780,26 @@ VIEWS.mkt = function () {
 };
 
 /* ======================= v1.9 Verdict: good stock + good price (support / resistance) ======================= */
-function srCalc(pts) {
-  const p = pts.map(q => q[1]).filter(v => v > 0).slice(-260), n = p.length; if (n < 60) return null;
-  const px = p[n - 1], k = 5, piv = [];
-  for (let i = k; i < n - k; i++) { const w = p.slice(i - k, i + k + 1); if (p[i] === Math.max(...w) || p[i] === Math.min(...w)) piv.push([p[i], i]); }
+function srCalc(pts, vol) { // weekly turning points count double, daily once, heavy-volume ones once more
+  const all = pts.slice(-260), p = all.map(q => q[1]), n = p.length; if (n < 60) return null;
+  let v = null; if (vol) { const m = {}; for (const q of vol) m[q[0]] = q[1]; v = all.map(q => m[q[0]] || 0); if (!v.some(x => x > 0)) v = null; }
+  const med = v ? v.filter(x => x > 0).sort((a, b) => a - b)[Math.floor(v.filter(x => x > 0).length / 2)] : null;
+  const px = p[n - 1], piv = [];
+  for (let i = 5; i < n - 5; i++) { const w = p.slice(i - 5, i + 6); if (p[i] === Math.max(...w) || p[i] === Math.min(...w)) { const vv = v ? v.slice(Math.max(0, i - 2), i + 3) : null, hv = !!(med && vv.reduce((a, b) => a + b, 0) / vv.length >= 1.5 * med); piv.push([p[i], i, 1 + hv, hv]); } }
+  const wk = []; for (let i = n - 1; i >= 0; i -= 5) wk.unshift(i); const pw = wk.map(i => p[i]);
+  for (let j = 2; j < pw.length - 2; j++) { const w = pw.slice(j - 2, j + 3); if (pw[j] === Math.max(...w) || pw[j] === Math.min(...w)) piv.push([pw[j], wk[j], 2, false]); }
   const y = p.slice(-250), hi52 = Math.max(...y), lo52 = Math.min(...y);
-  piv.push([hi52, p.lastIndexOf(hi52)], [lo52, p.lastIndexOf(lo52)]); piv.sort((a, b) => a[0] - b[0]);
+  piv.push([hi52, p.lastIndexOf(hi52), 2, false], [lo52, p.lastIndexOf(lo52), 2, false]); piv.sort((a, b) => a[0] - b[0]);
   const G = []; for (const q of piv) { const g = G[G.length - 1]; if (g && Math.abs(q[0] / (g.reduce((s, x) => s + x[0], 0) / g.length) - 1) <= 0.02) g.push(q); else G.push([q]); }
-  const lv = G.filter(g => g.length >= 2 || n - 1 - Math.max(...g.map(x => x[1])) <= 120 || g.some(x => x[0] === hi52 || x[0] === lo52)).map(g => ({v: g.reduce((s, x) => s + x[0], 0) / g.length, t: g.length}));
+  const lv = G.map(g => ({v: g.reduce((s, x) => s + x[0], 0) / g.length, t: g.reduce((s, x) => s + x[2], 0), last: Math.max(...g.map(x => x[1])), hv: g.some(x => x[3]), ext: g.some(x => x[0] === hi52 || x[0] === lo52)}))
+    .filter(l => l.t >= 3 || n - 1 - l.last <= 120 || l.ext);
   let ch = 0; for (let i = n - 20; i < n; i++) ch += Math.abs(p[i] / p[i - 1] - 1) * 100; const band = Math.max(2, 2 * ch / 20);
   const sup = lv.filter(l => l.v < px * 0.997).sort((a, b) => b.v - a.v), res = lv.filter(l => l.v > px * 1.003).sort((a, b) => a.v - b.v);
   const avg = k2 => n >= k2 ? p.slice(-k2).reduce((a, b) => a + b, 0) / k2 : null;
   let g = 0, l = 0; for (let i = n - 14; i < n; i++) { const d = p[i] - p[i - 1]; if (d > 0) g += d; else l -= d; }
-  return {px, s1: sup[0] ? sup[0].v : null, s1t: sup[0] ? sup[0].t : 0, s2: sup[1] ? sup[1].v : null, r1: res[0] ? res[0].v : null, r1t: res[0] ? res[0].t : 0, r2: res[1] ? res[1].v : null, band, hi52, lo52, d50: avg(50), d200: avg(200), rsi: l === 0 ? 100 : 100 - 100 / (1 + g / l), n};
+  return {px, s1: sup[0] ? sup[0].v : null, s1t: sup[0] ? sup[0].t : 0, s1hv: !!(sup[0] && sup[0].hv), s2: sup[1] ? sup[1].v : null, r1: res[0] ? res[0].v : null, r1t: res[0] ? res[0].t : 0, r1hv: !!(res[0] && res[0].hv), r2: res[1] ? res[1].v : null, band, hi52, lo52, d50: avg(50), d200: avg(200), rsi: l === 0 ? 100 : 100 - 100 / (1 + g / l), n, vol: !!v};
 }
+const lvlWord = (t, hv) => t >= 6 || (t >= 4 && hv) ? 'strong' : t >= 3 ? 'medium' : 'weak';
 const VD_AN = {'Strong buy': 25, Buy: 15, Hold: 0, Underperform: -15, Sell: -25};
 function bizNums(sym) { // quarterly figures etc. from the Business & results data
   const b = BIZ[sym]; if (!b || !b.d) return null; const d = b.d, o = {};
@@ -3803,6 +3809,7 @@ function bizNums(sym) { // quarterly figures etc. from the Business & results da
     const S1 = row(/^(sales|revenue)/i), P1 = row(/^net profit/i), n = S1.length;
     if (n >= 5 && S1[n - 5]) o.sYoY = (S1[n - 1] / S1[n - 5] - 1) * 100;
     if (P1.length >= 5 && P1[n - 5] > 0) o.pYoY = (P1[n - 1] / P1[n - 5] - 1) * 100;
+    if (P1.length >= 6 && P1[n - 6] > 0) o.pYoYprev = (P1[n - 2] / P1[n - 6] - 1) * 100;
     o.lossQ = P1.length && P1[P1.length - 1] != null && P1[P1.length - 1] < 0;
     o.fall2 = P1.length >= 3 && P1[n - 1] < P1[n - 2] && P1[n - 2] < P1[n - 3]; }
   const sh = d.t.shareholding; if (sh) { const pr = sh.rows.find(r => /^promoter/i.test(r[0])); if (pr) { const v = pr[1].map(bnum).filter(x => x != null); if (v.length >= 2) o.promChg = v[v.length - 1] - v[Math.max(0, v.length - 5)]; } }
@@ -3811,7 +3818,7 @@ function bizNums(sym) { // quarterly figures etc. from the Business & results da
 let verdictFull = function (h) {
   if (!h || !h.sym) return null;
   const e = ENG && ENG.stocks ? ENG.stocks[h.sym] : null, ser = priceSeries(h);
-  const sr = ser.real ? srCalc(ser.pts) : null;
+  const sr = ser.real ? srCalc(ser.pts, HIST['v:' + hkey(h)]) : null;
   if (!sr) { if (!e || !e.sr) return null; const s = e.sr; return {lite: true, v: s.v, sc: s.sc, c: 'L', s1: s.s1, s2: s.s2, r1: s.r1, r2: s.r2, band: s.b, px: e.px, why: 'Based on the daily research data. Open again after the price chart loads for a full check.', checks: [], miss: ['price history']}; }
   const B = bizNums(h.sym), T0 = technicals(h), miss = [];
   // 1. quality
@@ -3820,10 +3827,17 @@ let verdictFull = function (h) {
     if (B.sYoY != null) Q += B.sYoY >= 10 ? 6 : B.sYoY < 0 ? -8 : 0; if (B.pYoY != null) Q += B.pYoY >= 10 ? 6 : B.pYoY < 0 ? -10 : 0;
     if (B.lossQ) Q -= 15; if (B.promChg != null) Q += B.promChg <= -2 ? -6 : B.promChg >= 1 ? 3 : 0; if (B.pe != null) Q += B.pe > 80 ? -8 : B.pe < 20 ? 4 : 0;
   } else miss.push('company results');
+  // earnings momentum: profit growth vs last year, and whether it is speeding up
+  const egE = e && e.fd ? e.fd.eg : null; let em = null;
+  if (B && B.pYoY != null) em = {now: B.pYoY, prev: B.pYoYprev, acc: B.pYoYprev != null ? B.pYoY - B.pYoYprev : null};
+  else if (egE != null) em = {now: egE, prev: null, acc: null};
+  if (em) Q += em.now >= 25 ? 5 : em.now < 0 ? -5 : 0, Q += em.acc != null ? (em.acc >= 10 && em.now > 0 ? 4 : em.acc <= -20 ? -4 : 0) : 0;
   Q = Math.max(0, Math.min(100, Q));
   // 2. trend
   let T = e && e.m != null ? e.m : 50 + (T0 && T0.ret1y != null ? Math.max(-15, Math.min(15, T0.ret1y / 2)) : 0);
-  if (sr.d200) T += sr.px > sr.d200 ? 8 : -12; if (sr.d50 && sr.d200) T += sr.d50 > sr.d200 ? 4 : -4; T = Math.max(0, Math.min(100, T));
+  if (sr.d200) T += sr.px > sr.d200 ? 8 : -12; if (sr.d50 && sr.d200) T += sr.d50 > sr.d200 ? 4 : -4;
+  const secName = (e && e.sec) || h.sector || '', ss = ENG && ENG.secstr ? ENG.secstr[secName] : null;
+  if (ss) T += ss.vsN > 3 ? 5 : ss.vsN < -3 ? -5 : 0; T = Math.max(0, Math.min(100, T));
   // 3. analysts and valuation
   const an = e && e.an; let A = 50; if (an) A += (VD_AN[an.rk] || 0) + Math.max(-20, Math.min(30, an.up || 0)) * 0.5; else miss.push('analyst view'); A = Math.max(0, Math.min(100, A));
   const sc = Math.round(0.45 * Q + 0.40 * T + 0.15 * A);
@@ -3849,14 +3863,18 @@ let verdictFull = function (h) {
   else if (v === 'Sell') why += broke ? ' Price is below its 200-day average and the business scores are weak.' : ' Business and trend are both weak.';
   if (block) why += ` Not a buy because ${block}.`;
   const ok = (x, t) => [x, t];
+  const pc = x => (x >= 0 ? '+' : '') + x.toFixed(0) + '%';
   const checks = [
-    ['Business quality', Q >= 60 ? 1 : Q < 45 ? -1 : 0, 'score ' + Math.round(Q) + (B && B.roce != null ? ' · ROCE ' + B.roce + '%' : '')],
-    ['Growth', B && B.sYoY != null ? (B.sYoY > 5 && (B.pYoY == null || B.pYoY > 0) ? 1 : B.sYoY < 0 || (B.pYoY != null && B.pYoY < 0) ? -1 : 0) : null, B && B.sYoY != null ? 'sales ' + (B.sYoY >= 0 ? '+' : '') + B.sYoY.toFixed(0) + '%' + (B.pYoY != null ? ', profit ' + (B.pYoY >= 0 ? '+' : '') + B.pYoY.toFixed(0) + '%' : '') + ' vs last year' : 'no data'],
-    ['Valuation', B && B.pe != null ? (B.pe <= 30 ? 1 : B.pe > 60 ? -1 : 0) : e && e.fp ? (e.fp.v >= 50 ? 1 : e.fp.v < 25 ? -1 : 0) : null, B && B.pe != null ? 'P/E ' + B.pe : e && e.fd && e.fd.pe ? 'P/E ' + Math.round(e.fd.pe) : 'no data'],
-    ['Trend', sr.d200 ? (px > sr.d200 ? 1 : -1) : null, sr.d200 ? (px > sr.d200 ? 'above' : 'below') + ' 200-day average' : 'not enough history'],
-    ['Momentum', e && e.m != null ? (e.m >= 55 ? 1 : e.m < 40 ? -1 : 0) : null, e && e.m != null ? 'score ' + e.m : 'no data'],
-    ['Analysts', an ? (/buy/i.test(an.rk) ? 1 : /sell|under/i.test(an.rk) ? -1 : 0) : null, an ? an.rk + (an.up != null ? ' · target ' + (an.up >= 0 ? '+' : '') + an.up + '%' : '') : 'no data'],
-    ['Price position', atSup ? 1 : atTop || over ? -1 : 0, atSup ? 'at support (good entry)' : atTop ? 'near the top (wait)' : over ? 'overbought' : 'middle of range']];
+    ['Business', 'Quality', Q >= 60 ? 1 : Q < 45 ? -1 : 0, 'score ' + Math.round(Q) + (B && B.roce != null ? ' · ROCE ' + B.roce + '%' : '')],
+    ['Business', 'Growth', B && B.sYoY != null ? (B.sYoY > 5 && (B.pYoY == null || B.pYoY > 0) ? 1 : B.sYoY < 0 || (B.pYoY != null && B.pYoY < 0) ? -1 : 0) : null, B && B.sYoY != null ? 'sales ' + pc(B.sYoY) + (B.pYoY != null ? ', profit ' + pc(B.pYoY) : '') + ' vs last year' : 'no data'],
+    ['Business', 'Earnings momentum', em ? (em.now >= 15 && (em.acc == null || em.acc >= 0) ? 1 : em.now < 0 || (em.acc != null && em.acc <= -20) ? -1 : 0) : null, em ? 'profit ' + pc(em.now) + ' vs last year' + (em.acc != null ? (em.acc >= 0 ? ', speeding up' : ', slowing') : '') : 'no data'],
+    ['Business', 'Valuation', B && B.pe != null ? (B.pe <= 30 ? 1 : B.pe > 60 ? -1 : 0) : e && e.fp ? (e.fp.v >= 50 ? 1 : e.fp.v < 25 ? -1 : 0) : null, B && B.pe != null ? 'P/E ' + B.pe : e && e.fd && e.fd.pe ? 'P/E ' + Math.round(e.fd.pe) : 'no data'],
+    ['Price & trend', 'Trend', sr.d200 ? (px > sr.d200 ? 1 : -1) : null, sr.d200 ? (px > sr.d200 ? 'above' : 'below') + ' 200-day average' : 'not enough history'],
+    ['Price & trend', 'Momentum', e && e.m != null ? (e.m >= 55 ? 1 : e.m < 40 ? -1 : 0) : null, e && e.m != null ? 'score ' + e.m : 'no data'],
+    ['Price & trend', 'Sector strength', ss ? (ss.vsN > 3 ? 1 : ss.vsN < -3 ? -1 : 0) : null, ss ? esc(secName) + ' ' + (ss.vsN >= 0 ? '+' : '') + ss.vsN + '% vs Nifty (6 months)' : 'no data'],
+    ['Timing', 'Price position', atSup ? 1 : atTop || over ? -1 : 0, atSup ? 'at support (good entry)' : atTop ? 'near the top (wait)' : over ? 'overbought' : 'middle of range'],
+    ['Timing', 'Level strength', sr.s1 ? (lvlWord(sr.s1t, sr.s1hv) === 'strong' ? 1 : lvlWord(sr.s1t, sr.s1hv) === 'weak' ? -1 : 0) : null, sr.s1 ? 'support ' + lvlWord(sr.s1t, sr.s1hv) + (sr.s1hv ? ', heavy volume' : '') + (sr.vol ? '' : ' (no volume data)') : 'no support below'],
+    ['Outside view', 'Analysts', an ? (/buy/i.test(an.rk) ? 1 : /sell|under/i.test(an.rk) ? -1 : 0) : null, an ? an.rk + (an.up != null ? ' · target ' + (an.up >= 0 ? '+' : '') + an.up + '%' : '') : 'no data']];
   return {v, sc, c: conf, why, checks, miss, px, s1: sr.s1, s2: sr.s2, r1: sr.r1, r2: sr.r2, band: b, buyLo, buyHi, stop, hi52: sr.hi52, tg: an && an.tg, atTop, atSup, sr};
 }
 let VD_COL = v => /^Buy$|Accumulate/.test(v) ? ['#0B8F6F', '#E3F5EE'] : v === 'Buy on dip' ? ['#B45309', '#FDEBD3'] : /Sell|Reduce/.test(v) ? ['#B42318', '#FDE7E4'] : ['#5B6472', '#EEF0F3'];
@@ -3865,13 +3883,21 @@ function srChart(h, V2) {
   const pts = priceSeries(h).pts.slice(-250); if (pts.length < 30) return '';
   const W = 340, H = 170, vals = pts.map(q => q[1]).concat([V2.s1, V2.r1, V2.stop].filter(Boolean));
   const lo = Math.min(...vals) * 0.985, hi = Math.max(...vals) * 1.015, X = i => 4 + i / (pts.length - 1) * (W - 8), Y = v => 6 + (1 - (v - lo) / (hi - lo)) * (H - 12);
-  const line = (v, col, dash, lab) => v ? `<line x1="4" x2="${W - 4}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${col}" stroke-width="1" ${dash ? 'stroke-dasharray="4 3"' : ''}/><text x="${W - 6}" y="${(Y(v) - 3).toFixed(1)}" font-size="9.5" text-anchor="end" fill="${col}">${lab} ${Math.round(v).toLocaleString('en-IN')}</text>` : '';
+  const used = []; // keep labels from overlapping when levels are close together
+  const line = (v, col, dash, lab) => { if (!v) return ''; let ty = Y(v) - 3; for (let k = 0; k < 6 && used.some(u => Math.abs(u - ty) < 11); k++) ty += used.some(u => u < ty) ? 11 : -11; used.push(ty);
+    return `<line x1="4" x2="${W - 4}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${col}" stroke-width="1" ${dash ? 'stroke-dasharray="4 3"' : ''}/><text x="${W - 6}" y="${ty.toFixed(1)}" font-size="9.5" text-anchor="end" fill="${col}" stroke="var(--card)" stroke-width="3" paint-order="stroke">${lab} ${Math.round(v).toLocaleString('en-IN')}</text>`; };
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;margin-top:4px">
    ${V2.buyLo ? `<rect x="4" width="${W - 8}" y="${Y(V2.buyHi).toFixed(1)}" height="${Math.max(2, Y(V2.buyLo) - Y(V2.buyHi)).toFixed(1)}" fill="#0B8F6F" opacity=".14"/>` : ''}
    <path d="${pts.map((q, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join(' ')}" fill="none" stroke="#3B6FD8" stroke-width="1.6"/>
-   ${line(V2.r1, '#B42318', 0, 'Resistance')}${line(V2.r2, '#B42318', 1, 'R2')}${line(V2.s1, '#0B8F6F', 0, 'Support')}${line(V2.stop, '#B42318', 1, 'Stop')}
+   ${line(V2.r1, '#B42318', 0, 'Resistance' + (V2.sr && V2.sr.r1t ? ' (' + lvlWord(V2.sr.r1t, V2.sr.r1hv) + ')' : ''))}${line(V2.r2, '#B42318', 1, 'R2')}${line(V2.s1, '#0B8F6F', 0, 'Support' + (V2.sr && V2.sr.s1t ? ' (' + lvlWord(V2.sr.s1t, V2.sr.s1hv) + ')' : ''))}${line(V2.stop, '#B42318', 1, 'Stop')}
    <circle cx="${X(pts.length - 1).toFixed(1)}" cy="${Y(pts[pts.length - 1][1]).toFixed(1)}" r="4" fill="#3B6FD8" stroke="#fff" stroke-width="1.5"/></svg>
    <div class="sub" style="font-size:11px;display:flex;gap:12px;flex-wrap:wrap"><span><span style="color:#0B8F6F">■</span> Buy zone</span><span style="color:#0B8F6F">━ Support</span><span style="color:#B42318">━ Resistance</span><span style="color:#B42318">┅ Stop loss</span><span>1 year</span></div>`;
+}
+function checkList(C) {
+  const groups = [...new Set(C.map(c => c[0]))];
+  return `<div style="display:flex;flex-direction:column;gap:8px">${groups.map(g => { const L = C.filter(c => c[0] === g), ok = L.filter(c => c[2] === 1).length, bad = L.filter(c => c[2] === -1).length;
+    return `<div style="border:1px solid var(--line2);border-radius:12px;padding:4px 10px"><div class="row2" style="padding:6px 0"><b style="font-size:12px;letter-spacing:.03em;text-transform:uppercase" class="sub">${g}</b><span style="font-size:11.5px"><b style="color:var(--gain)">${ok} ✓</b>${bad ? ` · <b style="color:var(--loss)">${bad} ✗</b>` : ''}</span></div>
+     ${L.map(([, k, s, d]) => `<div class="row2" style="padding:6px 0;border-top:1px solid var(--line2);font-size:13px;gap:10px"><span style="white-space:nowrap">${s === 1 ? '<b style="color:var(--gain)">✓</b>' : s === -1 ? '<b style="color:var(--loss)">✗</b>' : '<b class="sub">–</b>'} ${k}</span><span class="sub" style="font-size:12px;text-align:right">${d}</span></div>`).join('')}</div>`; }).join('')}</div>`;
 }
 let verdictCard = function (h) {
   const V2 = verdictFull(h); if (!V2) return '';
@@ -3885,8 +3911,13 @@ let verdictCard = function (h) {
    ${!V2.lite ? srChart(h, V2) : ''}
    <div class="grid2">${V2.buyLo ? kv('Buy zone', inr(V2.buyLo, 0) + ' – ' + inr(V2.buyHi, 0), 'var(--gain)') : kv('Buy zone', '–')}${kv('Stop loss', V2.stop ? inr(V2.stop, 0) : '–', 'var(--loss)')}
     ${kv('Target 1', V2.r1 ? inr(V2.r1, 0) : V2.hi52 ? 'new high' : '–')}${kv('Target 2 / analysts', [V2.r2 ? inr(V2.r2, 0) : null, V2.tg ? inr(V2.tg, 0) : null].filter(Boolean).join(' / ') || '–')}</div>
-   ${V2.checks.length ? `<div>${V2.checks.map(([k, s, d]) => `<div class="row2" style="padding:6px 0;border-bottom:1px solid var(--line2);font-size:13px"><span>${s === 1 ? '<b style="color:var(--gain)">✓</b>' : s === -1 ? '<b style="color:var(--loss)">✗</b>' : '<b class="sub">–</b>'} ${k}</span><span class="sub" style="font-size:12px;text-align:right">${esc(d)}</span></div>`).join('')}</div>` : ''}
-   <div class="sub" style="font-size:11px">Rules: business 45%, trend 40%, analysts and valuation 15%, then never "Buy" near resistance or a 52-week high. Support and resistance are from daily closes. A guide, not financial advice.</div></section>`;
+   ${V2.checks.length ? checkList(V2.checks) : ''}
+   <details style="font-size:12.5px"><summary style="cursor:pointer;font-weight:700">How this verdict is built</summary><div class="sub" style="line-height:1.55;margin-top:6px">
+    <b>1. Score out of 100</b> = business 45% (quality, growth, earnings momentum, valuation, results) + price trend 40% (200-day average, momentum, sector strength) + analysts 15%.<br>
+    <b>2. Timing</b> from support and resistance: weekly turning points count double, and levels formed on heavy volume count extra. Never "Buy" near resistance, a 52-week high or when overbought.<br>
+    <b>3. Guards:</b> no Buy before results or after a loss-making quarter; "Buy in parts" when the market mood is weak.<br>
+    <b>4. Checked:</b> a 5-year replay and a live record. <a data-a="go" data-v="jr" style="color:var(--pri);cursor:pointer">See accuracy</a></div></details>
+   <div class="sub" style="font-size:11px">A guide, not financial advice.</div></section>`;
 }
 const _vMkt19 = VIEWS.mkt;
 VIEWS.mkt = function () {
@@ -3939,7 +3970,7 @@ verdictFull = function (h) {
   if (res && ['Buy', 'Accumulate'].includes(r.v)) { r.v = 'Wait for results'; r.why = r.why.replace(' Good place to buy, with a stop loss just below support.', ' The price is at a good level, but').replace(' You can buy a little; better prices near support.', ' The price is fine, but'); r.why += ` results are due on ${fd(res[0])}: prices often jump 5–10% either way, so wait until they are out.`; }
   else if (res) r.why += ` Results on ${fd(res[0])}.`;
   if (exd) r.why += ` Ex-dividend on ${fd(exd[0])}: the price drops by about the dividend that day.`;
-  if (res && r.checks) r.checks.push(['Results date', -1, 'results on ' + fd(res[0])]);
+  if (res && r.checks) r.checks.push(['Timing', 'Results date', -1, 'results on ' + fd(res[0])]);
   return r;
 };
 function sizeFor(h, V2) {
@@ -3965,7 +3996,7 @@ const _verdictCard191 = verdictCard;
 verdictCard = function (h) {
   const html = _verdictCard191(h); if (!html) return html; const V2 = verdictFull(h); if (!V2) return html;
   const extra = sizeFor(h, V2) + btLine(V2.v);
-  return extra ? html.replace('<div class="sub" style="font-size:11px">Rules:', extra + '<div class="sub" style="font-size:11px">Rules:') : html;
+  return extra ? html.replace('<details style="font-size:12.5px">', extra + '<details style="font-size:12.5px">') : html;
 };
 
 /* ======================= v1.10 Market mood, live advice record, exit plan ======================= */
@@ -4029,7 +4060,7 @@ verdictCard = function (h) {
   const html = _verdictCard110(h); if (!html) return html;
   const V2 = verdictFull(h), jr = ENG && ENG.jr, g = jr && jr.by && jr.by['Buy-type'], live = g && (g['3m'] || g['1m']);
   const liveTxt = live ? `<div class="sub" style="font-size:11.5px">Live record since ${fd(jr.since)}: the app's buy calls did <b style="color:${live.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${live.ex >= 0 ? '+' : ''}${live.ex}%</b> vs the Nifty after ${g['3m'] ? '3 months' : '1 month'} (${live.n} calls). <a data-a="go" data-v="jr" style="color:var(--pri);cursor:pointer">See record</a></div>` : jr ? `<div class="sub" style="font-size:11.5px">Live record started ${fd(jr.since)}; first results after 1 month. <a data-a="go" data-v="jr" style="color:var(--pri);cursor:pointer">See record</a></div>` : '';
-  return moodBanner() + html.replace('<div class="sub" style="font-size:11px">Rules:', liveTxt + '<div class="sub" style="font-size:11px">Rules:') + exitPlan(h, V2);
+  return moodBanner() + html.replace('<details style="font-size:12.5px">', liveTxt + '<details style="font-size:12.5px">') + exitPlan(h, V2);
 };
 /* the stock's own holding screen gets the verdict and exit plan too */
 const _vHolding110 = VIEWS.holding;
@@ -4050,28 +4081,50 @@ alertSpec = function () {
 };
 /* ---- live advice record screen ---- */
 function vJr() {
-  const jr = ENG && ENG.jr;
-  if (!jr) return backHeader('Advice record', 'How the app\'s calls really did') + `<div class="wrap"><div class="empty"><b>No record yet</b><div class="note" style="margin-top:6px">The research engine starts the record on its next run.</div></div></div>`;
-  const cell = x => x ? `<b style="color:${x.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${x.ex >= 0 ? '+' : ''}${x.ex}%</b><div class="sub" style="font-size:10.5px">beat ${x.hit}% · ${x.n}</div>` : '<span class="sub">–</span>';
-  const tbl = keys => `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px 4px" class="sub">Call</th>${['1 month', '3 months', '6 months'].map(x => `<th style="text-align:right;padding:6px 4px" class="sub">${x}</th>`).join('')}</tr>
-    ${keys.filter(k => jr.by[k]).map(k => `<tr style="border-top:1px solid var(--line2)"><td style="padding:8px 4px">${vdTag(k) || esc(k)}</td>${['1m', '3m', '6m'].map(l => `<td style="text-align:right;padding:8px 4px">${cell(jr.by[k][l])}</td>`).join('')}</tr>`).join('')}</table></div>`;
-  const any = Object.keys(jr.by).length;
-  const bt = ENG.bt && ENG.bt.by;
-  return backHeader('Advice record', 'Every call the app made, checked with real prices') + `<div class="wrap">
-   <section class="card"><h2>How it works</h2><div class="note" style="margin-top:6px;line-height:1.5">Since ${fd(jr.since)}, every time a Nifty 500 stock's verdict changes, the date and price are saved. After 1, 3 and 6 months the stock's return is compared with the Nifty's. Nothing is filled in with hindsight. ${jr.calls.toLocaleString('en-IN')} calls saved so far.</div></section>
-   ${moodBanner()}
-   <section class="card"><h2>Results so far</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">Average return vs the Nifty · % of calls that beat it · number of calls</div>
-    ${any ? tbl(['Buy-type', 'Hold', 'Sell / Reduce']) + `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:600">By each verdict</summary>${tbl(['Buy', 'Buy in parts', 'Accumulate', 'Buy on dip', 'Wait for results', 'Hold', 'Reduce', 'Sell'])}</details>`
-     : `<div class="note">The first results appear on ${fd(addD(jr.since, 31))}, one month after the start. Good advice should show Buy calls clearly ahead of Sell calls.</div>`}</section>
-   ${bt ? `<section class="card"><h2>For comparison: past-year test</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">Rules replayed on ${fd(ENG.bt.from)} – ${fd(ENG.bt.to)} (3 months ahead). Has hindsight, so trust the live record more.</div>
-     <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(bt).sort((a, b) => b[1].ex - a[1].ex).map(([k, x]) => `<span style="background:var(--line2);border-radius:10px;padding:6px 9px;font-size:12px">${vdTag(k)} <b style="color:${x.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${x.ex >= 0 ? '+' : ''}${x.ex}%</b></span>`).join('')}</div></section>` : ''}
-   ${jr.recent && jr.recent.length ? `<section class="card tight"><div style="padding:12px 0 4px"><h2>Latest calls</h2></div>${jr.recent.slice(0, 30).map(c => `<div class="li" data-a="idea" data-v="s" data-p="${esc(c.s)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0">
-      <div style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(c.n)} ${vdTag(c.v)}</div><div class="d">${fd(c.d)} at ${inr(c.px, 0)} · now ${inr(c.now, 0)}</div></div>
-      <b style="color:${c.ex == null ? 'var(--mute)' : c.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${c.ex == null ? '' : (c.ex >= 0 ? '+' : '') + c.ex + '%'}</b></div>`).join('')}<div class="sub" style="font-size:11px;padding:8px 0">% = stock's move minus the Nifty's since the call.</div></section>` : ''}
-   <div class="note">A guide, not financial advice.</div></div>`;
+  const jr = ENG && ENG.jr, bt = ENG && ENG.bt, tab = V.ui.jt || 'live';
+  const cell = x => x ? `<b style="color:${x.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${x.ex >= 0 ? '+' : ''}${x.ex}%</b><div class="sub" style="font-size:10.5px">beat ${x.hit}% · ${x.n.toLocaleString('en-IN')}</div>` : '<span class="sub">–</span>';
+  const th = s => `<th style="text-align:right;padding:6px 4px;font-weight:600" class="sub">${s}</th>`;
+  const table = (cols, rows) => `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px 4px;font-weight:600" class="sub"></th>${cols.map(th).join('')}</tr>${rows.join('')}</table></div>`;
+  const tr = (label, cells) => `<tr style="border-top:1px solid var(--line2)"><td style="padding:8px 4px">${label}</td>${cells.map(c => `<td style="text-align:right;padding:8px 4px">${c}</td>`).join('')}</tr>`;
+  const GR = ['Buy-type', 'Hold', 'Sell / Reduce'], gl = g => vdTag(g === 'Buy-type' ? 'Buy' : g === 'Hold' ? 'Hold' : 'Sell').replace(/>(Buy|Hold|Sell)</, '>' + g + '<');
+  let body = '';
+  if (tab === 'live') {
+    body = !jr ? `<div class="empty"><b>No record yet</b><div class="note" style="margin-top:6px">The research engine starts the record on its next run.</div></div>` : `
+     <section class="card"><div class="note" style="line-height:1.5">Since <b>${fd(jr.since)}</b>, every time a Nifty 500 stock's verdict changes, the date and price are saved. After 1, 3 and 6 months its return is compared with the Nifty's. Nothing is filled in afterwards. <b>${jr.calls.toLocaleString('en-IN')}</b> calls saved.</div></section>
+     <section class="card"><h2>Results so far</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">Average return vs the Nifty · share of calls that beat it · number of calls</div>
+      ${Object.keys(jr.by).length ? table(['1 month', '3 months', '6 months'], GR.filter(g => jr.by[g]).map(g => tr(gl(g), ['1m', '3m', '6m'].map(l => cell(jr.by[g][l])))))
+        + `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:600">By each verdict</summary>${table(['1 month', '3 months', '6 months'], ['Buy', 'Buy in parts', 'Accumulate', 'Buy on dip', 'Wait for results', 'Hold', 'Reduce', 'Sell'].filter(k => jr.by[k]).map(k => tr(vdTag(k), ['1m', '3m', '6m'].map(l => cell(jr.by[k][l])))))}</details>`
+        : `<div class="note">First results on ${fd(addD(jr.since, 31))}. Good advice shows Buy calls clearly ahead of Sell calls.</div>`}</section>
+     ${jr.recent && jr.recent.length ? `<section class="card tight"><div style="padding:12px 0 4px"><h2>Latest calls</h2></div>${jr.recent.slice(0, 30).map(c => `<div class="li" data-a="idea" data-v="s" data-p="${esc(c.s)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0">
+       <div style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(c.n)} ${vdTag(c.v)}</div><div class="d">${fd(c.d)} at ${inr(c.px, 0)} · now ${inr(c.now, 0)}</div></div>
+       <b style="color:${c.ex == null ? 'var(--mute)' : c.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${c.ex == null ? '' : (c.ex >= 0 ? '+' : '') + c.ex + '%'}</b></div>`).join('')}<div class="sub" style="font-size:11px;padding:8px 0">% = the stock's move minus the Nifty's since the call.</div></section>` : ''}`;
+  } else if (tab === 'test') {
+    body = !bt ? `<div class="empty"><b>Not run yet</b><div class="note" style="margin-top:6px">The research engine runs the test every evening.</div></div>` : `
+     <section class="card"><div class="note" style="line-height:1.5">The rules were replayed every 3 weeks from <b>${fd(bt.from)}</b> to <b>${fd(bt.to)}</b>${bt.dates ? ` (${bt.dates} dates)` : ''}, using only prices and volume known on each date, then checked 3 months later against the Nifty.</div></section>
+     ${bt.grp ? `<section class="card"><h2>Overall</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">3 months later, vs the Nifty</div>${table(['Average'], GR.filter(g => bt.grp[g]).map(g => tr(gl(g), [cell(bt.grp[g])])))}
+       <div class="note" style="margin-top:8px">${bt.grp['Buy-type'] && bt.grp['Sell / Reduce'] ? (bt.grp['Buy-type'].ex - bt.grp['Sell / Reduce'].ex >= 1 ? `Buy calls beat Sell calls by <b>${(bt.grp['Buy-type'].ex - bt.grp['Sell / Reduce'].ex).toFixed(1)} points</b> per 3 months: the price rules add value.` : `Buy and Sell calls did about the same: the price rules alone add little; business data and the live record matter more.`) : ''}</div></section>` : ''}
+     ${bt.reg ? `<section class="card"><h2>By market mood</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">The same calls, split by the market on the day</div>${table(['Strong', 'Mixed', 'Weak'], GR.map(g => tr(gl(g), ['Strong', 'Mixed', 'Weak'].map(r => cell((bt.reg[r] || {})[g])))))}</section>` : ''}
+     <section class="card"><h2>By each verdict</h2><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${Object.entries(bt.by).sort((a, b) => b[1].ex - a[1].ex).map(([k, x]) => `<span style="background:var(--line2);border-radius:10px;padding:6px 9px;font-size:12px">${vdTag(k)} <b style="color:${x.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${x.ex >= 0 ? '+' : ''}${x.ex}%</b> <span class="sub">${x.hit}%</span></span>`).join('')}</div></section>
+     <div class="note">${esc(bt.note || '')} Past results don't guarantee future ones.</div>`;
+  } else {
+    const row = (a, b) => `<div style="padding:9px 0;border-top:1px solid var(--line2)"><b style="font-size:13.5px">${a}</b><div class="sub" style="font-size:12.5px;line-height:1.5;margin-top:2px">${b}</div></div>`;
+    body = `<section class="card"><h2>How the verdict is built</h2>
+      ${row('Business · 45%', 'Quality (ROE, ROCE, margins, debt), sales and profit growth, earnings momentum (profit growth and whether it is speeding up), valuation (P/E), promoter holding, loss-making quarters.')}
+      ${row('Price trend · 40%', 'Price vs its 200- and 50-day averages, momentum score (6- and 12-month strength, nearness to the 52-week high), sector strength (sector vs the Nifty over 6 months).')}
+      ${row('Outside view · 15%', 'Analyst rating and target price, where available.')}
+      ${row('Timing', 'Support and resistance from the last year: weekly turning points count double, daily ones once, heavy-volume ones extra. Near resistance, a 52-week high or overbought means "Buy on dip"; at support means "Buy".')}
+      ${row('Guards', 'No Buy in the 5 days before results, after a loss-making quarter or two falling quarters. A weak market turns "Buy" into "Buy in parts".')}
+      ${row('Size and exit', 'One stock under 6% of your portfolio (half if its sector is already heavy), buy in two parts, stop loss below support, trailing stop and target for stocks you own.')}</section>
+     <section class="card"><h2>Data and updates</h2>
+      ${row('Sources', 'Prices and volume: Yahoo Finance. Business data: Yahoo Finance and screener.in. Events: NSE. Updated every weekday evening by the research engine; the app refreshes prices during the day.')}
+      ${row('Limits', 'Rules based on past patterns, not a forecast. News after the last update is not included. Treat it as a second opinion, not financial advice.')}</section>`;
+  }
+  return backHeader('Advice & accuracy', 'How the verdicts are made and how they have done') + `<div class="wrap">
+   <div class="seg" style="grid-template-columns:repeat(3,1fr)">${[['live', 'Live record'], ['test', '5-year test'], ['method', 'Method']].map(([v, l]) => `<button data-a="ui" data-k="jt" data-v="${v}" class="${tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+   ${moodBanner()}${body}</div>`;
 }
 VIEWS.jr = vJr;
-FEAT[3][1].unshift(['jr', 'chart', 'var(--pri2)', 'var(--pri)', 'Advice record']);
+FEAT[0][1].push(['jr', 'chart', 'var(--pri2)', 'var(--pri)', 'Advice & accuracy']);
 /* mood banner on the Watchlist and the stocks tab of Top performers */
 for (const k of ['watch', 'best']) { const o = VIEWS[k]; VIEWS[k] = function () { const h = o.apply(this, arguments); if (k === 'best' && (V.ui.bt || 'f') !== 's') return h; const b = moodBanner(); return b ? h.replace('<div class="wrap">', '<div class="wrap">' + b) : h; }; }
 

@@ -185,12 +185,15 @@ def yticker(sym, ex):
     return sym + ('.BO' if ex == 'BSE' else '.NS')
 
 
+VOL = {}
+
+
 def download_prices(tickers):
     out = {}
     for i in range(0, len(tickers), 80):
         chunk = tickers[i:i + 80]
         try:
-            df = yf.download(chunk, period='2y', interval='1d', group_by='ticker',
+            df = yf.download(chunk, period='5y', interval='1d', group_by='ticker',
                              auto_adjust=True, threads=True, progress=False)
         except Exception as e:
             log('price download failed for a chunk:', e)
@@ -201,13 +204,17 @@ def download_prices(tickers):
                 c = sub['Close'].dropna()
                 if len(c) > 60:
                     out[t] = c
+                    try:
+                        VOL[t] = sub['Volume'].reindex(c.index)
+                    except Exception:
+                        pass
             except Exception:
                 pass
     STATUS['prices'] = f'{len(out)} of {len(tickers)}'
     return out
 
 
-def mom_features(c):
+def mom_features(c, vol=None):
     p = c.values.astype(float)
     n = len(p)
     last = p[-1]
@@ -224,39 +231,55 @@ def mom_features(c):
         'd200': (last / sma200 - 1) if sma200 else None, 'hi': last / hi - 1,
         'vol': float(lr.std() * math.sqrt(252)) if len(lr) > 30 else None,
         'px': float(last), 'chg': float(p[-1] / p[-2] - 1) if n > 1 else None,
-        'sr': sr_calc(p),
+        'sr': sr_calc(p, vol.values if vol is not None and len(vol) == len(p) else None),
     }
 
 
 # ---------------------------------------------------------------- support / resistance and verdict
-def sr_calc(p):
-    p = [float(x) for x in p if x == x][-260:]
+def sr_calc(p, vol=None):
+    """Support / resistance v2: weekly turning points count double, daily ones once, and a turning point on
+    heavy volume (1.5x normal or more) counts once more. Levels within 2% are merged."""
+    raw = [float(x) for x in p]
+    keep = [i for i, x in enumerate(raw) if x == x]
+    p = [raw[i] for i in keep][-260:]
+    v = None
+    if vol is not None and len(vol) == len(raw):
+        v = [float(vol[i]) if vol[i] == vol[i] else 0.0 for i in keep][-260:]
     n = len(p)
     if n < 60:
         return None
     px = p[-1]
+    med = sorted(x for x in v if x > 0)[len([x for x in v if x > 0]) // 2] if v and any(x > 0 for x in v) else None
+    piv = []  # (price, index, weight, heavy volume)
     k = 5
-    piv = []
     for i in range(k, n - k):
         w = p[i - k:i + k + 1]
         if p[i] == max(w) or p[i] == min(w):
-            piv.append((p[i], i))
+            hv = bool(med and sum(v[max(0, i - 2):i + 3]) / len(v[max(0, i - 2):i + 3]) >= 1.5 * med)
+            piv.append((p[i], i, 1 + hv, hv))
+    wk = list(range(n - 1, -1, -5))[::-1]  # weekly closes
+    pw = [p[i] for i in wk]
+    for j in range(2, len(pw) - 2):
+        w = pw[j - 2:j + 3]
+        if pw[j] == max(w) or pw[j] == min(w):
+            piv.append((pw[j], wk[j], 2, False))
     hi52, lo52 = max(p[-250:]), min(p[-250:])
-    piv += [(hi52, n - 1 - p[::-1].index(hi52)), (lo52, n - 1 - p[::-1].index(lo52))]
+    piv += [(hi52, n - 1 - p[::-1].index(hi52), 2, False), (lo52, n - 1 - p[::-1].index(lo52), 2, False)]
     piv.sort()
     groups = []
-    for v, i in piv:
-        if groups and abs(v / (sum(x for x, _ in groups[-1]) / len(groups[-1])) - 1) <= 0.02:
-            groups[-1].append((v, i))
+    for q in piv:
+        if groups and abs(q[0] / (sum(x[0] for x in groups[-1]) / len(groups[-1])) - 1) <= 0.02:
+            groups[-1].append(q)
         else:
-            groups.append([(v, i)])
+            groups.append([q])
     lv = []
     for g in groups:
-        m = sum(x for x, _ in g) / len(g)
-        last = max(i for _, i in g)
-        strong = len(g) >= 2 or n - 1 - last <= 120 or any(abs(x - hi52) < 1e-9 or abs(x - lo52) < 1e-9 for x, _ in g)
-        if strong:
-            lv.append((m, len(g)))
+        m = sum(x[0] for x in g) / len(g)
+        st = sum(x[2] for x in g)
+        last = max(x[1] for x in g)
+        ext = any(abs(x[0] - hi52) < 1e-9 or abs(x[0] - lo52) < 1e-9 for x in g)
+        if st >= 3 or n - 1 - last <= 120 or ext:
+            lv.append((m, st, any(x[3] for x in g)))
     ch = [abs(p[i] / p[i - 1] - 1) * 100 for i in range(n - 20, n)]
     band = max(2.0, 2 * sum(ch) / len(ch))
     sup = sorted([x for x in lv if x[0] < px * 0.997], key=lambda x: -x[0])
@@ -270,13 +293,14 @@ def sr_calc(p):
     rsi = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
     return {'px': px, 's1': sup[0][0] if sup else None, 's2': sup[1][0] if len(sup) > 1 else None,
             'r1': res[0][0] if res else None, 'r2': res[1][0] if len(res) > 1 else None,
+            's1s': sup[0][1] if sup else 0, 'r1s': res[0][1] if res else 0, 's1hv': bool(sup and sup[0][2]), 'r1hv': bool(res and res[0][2]),
             'band': band, 'hi52': hi52, 'lo52': lo52, 'd50': d50, 'd200': d200, 'rsi': rsi, 'n': n}
 
 
 AN_PTS = {'Strong buy': 25, 'Buy': 15, 'Hold': 0, 'Underperform': -15, 'Sell': -25}
 
 
-def verdict_lite(sr, f, m, an, eg=None):
+def verdict_lite(sr, f, m, an, eg=None, sec=0):
     """Same rules as the app: quality 45%, trend 40%, analysts/valuation 15%, then where the price sits."""
     if not sr:
         return None
@@ -288,7 +312,11 @@ def verdict_lite(sr, f, m, an, eg=None):
     tr = m if m is not None else 50
     if sr['d200']:
         tr += 8 if sr['px'] > sr['d200'] else -12
-    sc = round(0.45 * (f if f is not None else 50) + 0.40 * max(0, min(100, tr)) + 0.15 * a)
+    tr += 5 if sec > 3 else -5 if sec < -3 else 0  # sector beating / lagging the Nifty over 6 months
+    q = f if f is not None else 50
+    if eg is not None:  # earnings momentum: profit growth vs last year
+        q += 5 if eg >= 25 else -5 if eg < 0 else 0
+    sc = round(0.45 * max(0, min(100, q)) + 0.40 * max(0, min(100, tr)) + 0.15 * a)
     px, b = sr['px'], sr['band']
     at_top = (sr['r1'] is None and px >= sr['hi52'] * (1 - b / 100)) or (sr['r1'] is not None and (sr['r1'] / px - 1) * 100 <= b)
     at_sup = sr['s1'] is not None and (px / sr['s1'] - 1) * 100 <= b
@@ -307,16 +335,17 @@ def verdict_lite(sr, f, m, an, eg=None):
         v = 'Accumulate' if at_sup and not over else 'Hold'
     else:
         v = 'Reduce' if at_top else 'Hold'
-    if eg is not None and eg < -20 and v in ('Buy', 'Accumulate'):
+    if eg is not None and eg < -20 and v in ('Buy', 'Accumulate', 'Buy in parts'):
         v = 'Hold'
     conf = 'H' if have == 3 and sr['n'] >= 200 else 'M' if have >= 2 else 'L'
     return {'v': v, 'sc': sc, 'c': conf, 's1': rnd(sr['s1'], 2), 's2': rnd(sr['s2'], 2), 'r1': rnd(sr['r1'], 2), 'r2': rnd(sr['r2'], 2),
-            'b': rnd(b, 1), 'top': at_top, 'sup': at_sup}
+            'b': rnd(b, 1), 'top': at_top, 'sup': at_sup, 's1s': sr.get('s1s', 0), 'r1s': sr.get('r1s', 0), 's1hv': sr.get('s1hv', False)}
 
 
-def backtest(P, tickers, nifty, stocks):
-    """Replays the verdict rules on the last ~2 years: every 10 trading days, what would the verdict have been,
-    and how did the stock do against the Nifty over the next 3 months. Fundamentals use today's score."""
+def backtest(P, tickers, nifty, stocks, U=None):
+    """5-year replay of the verdict rules, every 3 weeks: what would the verdict have been, and how did the stock
+    do against the Nifty over the next 3 months. Uses only prices and volume known on each date (no business
+    scores or analyst views, so no hindsight), and splits results by the market mood on that date."""
     if nifty is None or len(nifty) < 340:
         return None
     idx = nifty.index
@@ -324,53 +353,78 @@ def backtest(P, tickers, nifty, stocks):
     if not cols:
         return None
     C = pd.DataFrame(cols)
+    VV = pd.DataFrame({s: VOL[tickers[s]].reindex(idx) for s in C.columns if tickers[s] in VOL})
     N = nifty.values.astype(float)
     n = len(idx)
     H = 63
     res = {}
-    dates = list(range(260, n - H, 10))
+    def add(key, ex):
+        r = res.setdefault(key, [0, 0.0, 0])
+        r[0] += 1
+        r[1] += ex
+        r[2] += ex > 0
+    dates = list(range(260, n - H, 15))
+    used = 0
     for t in dates:
         if not time_ok(0.7):
             break
         feats = {}
         for s in C.columns:
             p = C[s].values[:t + 1]
-            p = p[~np.isnan(p)]
+            ok = ~np.isnan(p)
+            p = p[ok]
             if len(p) < 254:
                 continue
-            feats[s] = (p, p[-22] / p[-253] - 1, p[-1] / p[-127] - 1, p[-1] / p[-252:].max() - 1, p[-1] / p[-200:].mean() - 1)
+            vv = VV[s].values[:t + 1][ok] if s in VV else None
+            feats[s] = (p, vv, p[-22] / p[-253] - 1, p[-1] / p[-127] - 1, p[-1] / p[-252:].max() - 1, p[-1] / p[-200:].mean() - 1)
         if len(feats) < 50:
             continue
+        used += 1
         ranks = []
-        for k in range(1, 5):
+        for k in range(2, 6):
             order = sorted(feats, key=lambda s: feats[s][k])
             ranks.append({s: i / (len(order) - 1) * 100 for i, s in enumerate(order)})
+        nr6 = N[t] / N[t - 126] - 1
+        secs = {}
+        if U:
+            for s, f in feats.items():
+                secs.setdefault(U.get(s, {}).get('sec'), []).append(f[3])
+        secv = {k: (sorted(L)[len(L) // 2] - nr6) * 100 for k, L in secs.items() if k and len(L) >= 4}
+        br = sum(f[5] > 0 for f in feats.values()) / len(feats) * 100
+        nd50, nd200 = N[t - 49:t + 1].mean(), N[t - 199:t + 1].mean()
+        reg = 'Strong' if N[t] > nd200 and N[t] > nd50 and br >= 55 else 'Weak' if N[t] < nd200 and br < 40 else 'Mixed'
         nf = N[t + H] / N[t] - 1
-        for s, (p, *_r) in feats.items():
+        for s, f in feats.items():
             m = sum(r[s] for r in ranks) / 4
-            sr = sr_calc(list(p))
-            v = verdict_lite(sr, stocks[s].get('f'), m, None)
+            sr = sr_calc(list(f[0]), list(f[1]) if f[1] is not None else None)
+            v = verdict_lite(sr, None, m, None, None, secv.get(U.get(s, {}).get('sec')) or 0 if U else 0)
             if not v:
                 continue
+            if reg == 'Weak' and v['v'] == 'Buy':
+                v['v'] = 'Buy in parts'
             a, b = C[s].values[t], C[s].values[t + H]
             if not (a > 0 and b > 0):
                 continue
             ex = (b / a - 1) - nf
+            grp = 'Buy-type' if v['v'] in BUYISH else 'Sell / Reduce' if v['v'] in ('Sell', 'Reduce') else 'Hold'
             sb = 'sc<35' if v['sc'] < 35 else 'sc35-50' if v['sc'] < 50 else 'sc50-65' if v['sc'] < 65 else 'sc65+'
             loc = 'top' if v['top'] else 'sup' if v['sup'] else 'mid'
-            for key in (v['v'], sb, 'loc:' + loc, sb + '|' + loc):
-                r = res.setdefault(key, [0, 0.0, 0])
-                r[0] += 1
-                r[1] += ex
-                r[2] += ex > 0
+            for key in (v['v'], 'grp:' + grp, 'reg:' + reg + '|' + grp, 'reg:' + reg + '|all', sb, 'loc:' + loc, sb + '|' + loc):
+                add(key, ex)
     if not res:
         return None
-    allv = {v: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for v, r in res.items()}
-    by = {k: x for k, x in allv.items() if not k.startswith(('sc', 'loc:'))}
-    STATUS['backtest'] = f"{len(dates)} dates · " + ', '.join(f"{v} {d['ex']:+.1f}%" for v, d in sorted(by.items(), key=lambda x: -x[1]['ex']))
-    by_diag = {k: x for k, x in allv.items() if k.startswith(('sc', 'loc:'))}
-    return {'from': str(idx[260].date()), 'to': str(idx[min(n - 1, dates[-1] + H)].date()), 'h': '3 months', 'by': by,
-            'note': 'Rules replayed every 2 weeks on Nifty 500 prices; fundamentals use today\'s scores, analysts left out.', 'diag': by_diag}
+    S_ = {v: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for v, r in res.items()}
+    by = {k: x for k, x in S_.items() if not k.startswith(('sc', 'loc:', 'grp:', 'reg:'))}
+    grp = {k[4:]: x for k, x in S_.items() if k.startswith('grp:')}
+    regs = {}
+    for k, x in S_.items():
+        if k.startswith('reg:'):
+            r, g = k[4:].split('|')
+            regs.setdefault(r, {})[g] = x
+    STATUS['backtest'] = f"{used} dates over {round((n - 260) / 250, 1)} yrs · " + ', '.join(f"{g} {d['ex']:+.1f}%" for g, d in grp.items())
+    return {'from': str(idx[260].date()), 'to': str(idx[min(n - 1, dates[-1] + H)].date()), 'h': '3 months', 'dates': used,
+            'by': by, 'grp': grp, 'reg': regs, 'diag': {k: x for k, x in S_.items() if k.startswith(('sc', 'loc:'))},
+            'note': 'Prices and volume only, as known on each date (no business scores or analyst views), every 3 weeks. Only today\'s Nifty 500 companies are included, which flatters all results a little.'}
 
 
 def market_mood(nifty, feats):
@@ -1421,7 +1475,7 @@ def main():
     log('downloading prices for', len(tickers), 'stocks')
     P = download_prices(list(tickers.values()) + ['^NSEI'])
     nifty = P.get('^NSEI')
-    feats = {s: mom_features(P[t]) for s, t in tickers.items() if t in P}
+    feats = {s: mom_features(P[t], VOL.get(t)) for s, t in tickers.items() if t in P}
     MS = momentum_scores(feats)
 
     # fundamentals (watch list first, then oldest)
@@ -1430,6 +1484,21 @@ def main():
                                     key=lambda s: fcache.get(s, {}).get('t', 0))
     F = {s: d for s, d in refresh_fundamentals(order, tickers).items() if s in U}
     FS = fundamental_scores(F, U)
+
+    # sector strength: median 6-month return of each sector's stocks vs the Nifty
+    secstr = {}
+    try:
+        nr6 = float(nifty.iloc[-1] / nifty.iloc[-127] - 1) if nifty is not None and len(nifty) > 127 else 0.0
+        by = {}
+        for s, f in feats.items():
+            if f.get('r6') is not None and s in U:
+                by.setdefault(U[s]['sec'], []).append(f['r6'])
+        for sec, L in by.items():
+            if len(L) >= 4:
+                L = sorted(L)
+                secstr[sec] = {'r6': rnd(L[len(L) // 2] * 100), 'vsN': rnd((L[len(L) // 2] - nr6) * 100), 'n': len(L)}
+    except Exception as e:
+        log('sector strength failed', type(e).__name__)
 
     # stocks block
     stocks = {}
@@ -1469,7 +1538,8 @@ def main():
             if fl:
                 row['flags'] = fl
         try:
-            vd = verdict_lite(f.get('sr'), row.get('f'), row.get('m'), row.get('an'), (row.get('fd') or {}).get('eg'))
+            vd = verdict_lite(f.get('sr'), row.get('f'), row.get('m'), row.get('an'), (row.get('fd') or {}).get('eg'),
+                              (secstr.get(u['sec']) or {}).get('vsN') or 0)
             if vd:
                 row['sr'] = vd
         except Exception as e:
@@ -1624,7 +1694,7 @@ def main():
         log('journal failed', type(e).__name__, e)
     bt = None
     try:
-        bt = backtest(P, tickers, nifty, stocks)
+        bt = backtest(P, tickers, nifty, stocks, U)
     except Exception as e:
         log('backtest failed', type(e).__name__, e)
     ix = {}
@@ -1635,7 +1705,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt, 'jr': jr, 'mood': mood}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt, 'jr': jr, 'mood': mood, 'secstr': secstr}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 
