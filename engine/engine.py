@@ -292,6 +292,11 @@ def verdict_lite(sr, f, m, an, eg=None):
     px, b = sr['px'], sr['band']
     at_top = (sr['r1'] is None and px >= sr['hi52'] * (1 - b / 100)) or (sr['r1'] is not None and (sr['r1'] / px - 1) * 100 <= b)
     at_sup = sr['s1'] is not None and (px / sr['s1'] - 1) * 100 <= b
+    if at_top and at_sup and sr['r1'] is not None:  # squeezed between the two: the nearer level decides
+        if (px / sr['s1'] - 1) <= (sr['r1'] / px - 1):
+            at_top = False
+        else:
+            at_sup = False
     over = sr['rsi'] > 72 or (px / sr['d50'] - 1) > 0.12
     broke = sr['d200'] is not None and px < sr['d200'] * 0.97
     if sc < 35:  # backtest: 'price below 200-day' alone did not predict further falls

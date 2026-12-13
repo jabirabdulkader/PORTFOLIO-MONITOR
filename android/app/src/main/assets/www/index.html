@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="158">
+<meta name="app-build" content="159">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3829,7 +3829,8 @@ let verdictFull = function (h) {
   const sc = Math.round(0.45 * Q + 0.40 * T + 0.15 * A);
   // 4. where the price sits
   const px = sr.px, b = sr.band, dR = sr.r1 ? (sr.r1 / px - 1) * 100 : null, dS = sr.s1 ? (px / sr.s1 - 1) * 100 : null;
-  const atHigh = !sr.r1 && px >= sr.hi52 * (1 - b / 100), atTop = atHigh || (dR != null && dR <= b), atSup = dS != null && dS <= b;
+  const atHigh = !sr.r1 && px >= sr.hi52 * (1 - b / 100); let atTop = atHigh || (dR != null && dR <= b), atSup = dS != null && dS <= b;
+  if (atTop && atSup && !atHigh) { if (dS <= dR) atTop = false; else atSup = false; } // squeezed: the nearer level decides
   const over = sr.rsi > 72 || (sr.d50 && px / sr.d50 - 1 > 0.12), broke = sr.d200 && px < sr.d200 * 0.97;
   const breakout = atHigh && T0 && T0.volVs20d >= 1.5;
   let v; if (sc < 35) v = 'Sell'; else if (sc >= 65) v = atTop || over ? 'Buy on dip' : atSup ? 'Buy' : 'Accumulate';
@@ -3837,7 +3838,7 @@ let verdictFull = function (h) {
   let block = '';
   if (B && (B.lossQ || B.fall2) && ['Buy', 'Accumulate'].includes(v)) { v = 'Hold'; block = B.lossQ ? 'the latest quarter was a loss' : 'profit fell two quarters in a row'; }
   const conf = miss.length === 0 && sr.n >= 200 ? 'H' : miss.length <= 1 ? 'M' : 'L';
-  const buyLo = sr.s1, buyHi = sr.s1 ? sr.s1 * (1 + b / 100) : null, stop = sr.s1 ? sr.s1 * (1 - b / 100) : sr.d200 ? sr.d200 * 0.97 : null;
+  const buyLo = sr.s1, buyHi = sr.s1 ? Math.min(sr.s1 * (1 + b / 100), sr.r1 ? sr.s1 + (sr.r1 - sr.s1) * 0.5 : Infinity) : null, stop = sr.s1 ? sr.s1 * (1 - b / 100) : sr.d200 ? sr.d200 * 0.97 : null;
   const pos = atTop ? (atHigh ? 'at its 52-week high' : 'near resistance ' + inr(sr.r1, 0)) : atSup ? 'at support ' + inr(sr.s1, 0) : 'between support ' + (sr.s1 ? inr(sr.s1, 0) : '–') + ' and resistance ' + (sr.r1 ? inr(sr.r1, 0) : '–');
   const qual = sc >= 65 ? 'Strong stock' : sc >= 50 ? 'Average stock' : 'Weak stock';
   let why = `${qual} (score ${sc}/100); price is ${pos}.`;
@@ -3970,10 +3971,16 @@ verdictCard = function (h) {
 /* ======================= v1.10 Market mood, live advice record, exit plan ======================= */
 const VD_COL1 = VD_COL;
 VD_COL = v => v === 'Buy in parts' ? ['#0B8F6F', '#E3F5EE'] : VD_COL1(v);
+function localMood() {
+  const n = niftySer(); if (!n) return null; const p = n.pts.map(q => q[1]); if (p.length < 200) return null;
+  const px = p[p.length - 1], avg = k => p.slice(-k).reduce((a, b) => a + b, 0) / k, d50 = avg(50), d200 = avg(200);
+  const lvl = px > d200 && px > d50 ? 'Strong' : px < d200 && px < d50 ? 'Weak' : 'Mixed';
+  return {lvl, px: Math.round(px * 10) / 10, d50: Math.round(d50), d200: Math.round(d200), br: null, txt: lvl === 'Strong' ? 'Nifty above its 50- and 200-day averages.' : lvl === 'Weak' ? 'Nifty below its 50- and 200-day averages: buy in parts, keep stop losses tight.' : 'Market direction is unclear: be selective.'};
+}
 function moodBanner() {
-  const m = ENG && ENG.mood; if (!m) return '';
+  const m = (ENG && ENG.mood) || localMood(); if (!m) return `<div style="background:var(--line2);border-radius:12px;padding:9px 12px;font-size:12.5px"><b>Market mood:</b> <span class="sub">loading… pull down or open Research engine to refresh.</span></div>`;
   const col = m.lvl === 'Strong' ? ['var(--gain)', 'var(--pri2)'] : m.lvl === 'Weak' ? ['var(--loss)', 'var(--lossbg)'] : ['var(--warn)', 'var(--warnbg)'];
-  return `<div style="background:${col[1]};border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.45"><b style="color:${col[0]}">Market mood: ${m.lvl}</b> · Nifty ${Number(m.px).toLocaleString('en-IN')} (200-day avg ${Number(m.d200).toLocaleString('en-IN')}) · ${m.br}% of stocks above their 200-day average. <span class="sub">${esc(m.txt)}</span></div>`;
+  return `<div style="background:${col[1]};border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.45"><b style="color:${col[0]}">Market mood: ${m.lvl}</b> · Nifty ${Number(m.px).toLocaleString('en-IN')} (200-day avg ${Number(m.d200).toLocaleString('en-IN')})${m.br != null ? ' · ' + m.br + '% of stocks above their 200-day average' : ''}. <span class="sub">${esc(m.txt)}</span></div>`;
 }
 const _verdictFull110 = verdictFull;
 verdictFull = function (h) {
