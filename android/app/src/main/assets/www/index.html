@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="157">
+<meta name="app-build" content="158">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -2050,7 +2050,7 @@ const engUrl = () => (S.engUrl || ENG_DEFAULT).trim();
 const engAgeH = () => ENG && ENG.at ? (Date.now() - Date.parse(ENG.at)) / 3600e3 : Infinity;
 async function engRefresh(force) {
   if (!NATIVE || engBusy) return;
-  if (!force && ENG && S.engChecked && Date.now() - S.engChecked < 3 * 3600e3) return;
+  if (!force && ENG && ENG.mood && S.engChecked && Date.now() - S.engChecked < 3600e3) return; // data without the newest sections is fetched again at once
   engBusy = true; if (V.view === 'engine') render();
   try {
     const u = engUrl(), txt = await nget(u + (u.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 600e3));
@@ -2060,7 +2060,7 @@ async function engRefresh(force) {
     S.engErr = ''; S.engMsg = isNew ? 'Updated' : 'Already up to date';
   } catch (e) { S.engErr = (e && e.message) || 'Could not load research data'; }
   S.engChecked = Date.now(); save(true); engBusy = false;
-  if (['home', 'holding', 'xray', 'events', 'engine', 'ai'].includes(V.view)) render();
+  if (['home', 'holding', 'xray', 'events', 'engine', 'ai', 'mkt', 'watch', 'best', 'jr', 'nfo', 'nfoD'].includes(V.view)) render();
 }
 
 /* ---- scores ---- */
