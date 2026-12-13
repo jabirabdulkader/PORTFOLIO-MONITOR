@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="156">
+<meta name="app-build" content="157">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3966,6 +3966,107 @@ verdictCard = function (h) {
   const extra = sizeFor(h, V2) + btLine(V2.v);
   return extra ? html.replace('<div class="sub" style="font-size:11px">Rules:', extra + '<div class="sub" style="font-size:11px">Rules:') : html;
 };
+
+/* ======================= v1.10 Market mood, live advice record, exit plan ======================= */
+const VD_COL1 = VD_COL;
+VD_COL = v => v === 'Buy in parts' ? ['#0B8F6F', '#E3F5EE'] : VD_COL1(v);
+function moodBanner() {
+  const m = ENG && ENG.mood; if (!m) return '';
+  const col = m.lvl === 'Strong' ? ['var(--gain)', 'var(--pri2)'] : m.lvl === 'Weak' ? ['var(--loss)', 'var(--lossbg)'] : ['var(--warn)', 'var(--warnbg)'];
+  return `<div style="background:${col[1]};border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.45"><b style="color:${col[0]}">Market mood: ${m.lvl}</b> · Nifty ${Number(m.px).toLocaleString('en-IN')} (200-day avg ${Number(m.d200).toLocaleString('en-IN')}) · ${m.br}% of stocks above their 200-day average. <span class="sub">${esc(m.txt)}</span></div>`;
+}
+const _verdictFull110 = verdictFull;
+verdictFull = function (h) {
+  const r = _verdictFull110(h); if (!r) return r;
+  const m = ENG && ENG.mood;
+  if (m && m.lvl === 'Weak' && r.v === 'Buy') { r.v = 'Buy in parts'; r.why += ' The overall market is weak, so buy in two or three parts and keep the stop loss tight.'; }
+  return r;
+};
+/* ---- exit plan for a stock you own ---- */
+function lotsOf(h) { // FIFO lots still held: [{d, u, px}]
+  const lots = []; if (h.openUnits) lots.push({d: h.start || '2000-01-01', u: h.openUnits, px: h.openAmt / h.openUnits});
+  for (const t of S.txns.filter(t => t.h === h.id).sort((a, b) => a.d < b.d ? -1 : 1)) {
+    if (BUY(t.t) && t.u) lots.push({d: t.d, u: t.u, px: t.a / t.u});
+    else if (t.u) { let left = t.u; while (left > 1e-9 && lots.length) { const l = lots[0]; const take = Math.min(l.u, left); l.u -= take; left -= take; if (l.u <= 1e-9) lots.shift(); } }
+  }
+  return lots;
+}
+function exitPlan(h, V2) {
+  const own = S.holdings.find(x => x.sym === h.sym && (x.cls || 'Stocks') === 'Stocks' && calcHolding(x).active); if (!own || !V2 || V2.lite) return '';
+  const c = calcHolding(own), px = V2.px, avg = c.units ? c.inv / c.units : null, pl = avg ? (px / avg - 1) * 100 : null;
+  const pts = priceSeries(h).pts, peak = Math.max(...pts.slice(-60).map(q => q[1]));
+  const trail = Math.max(V2.stop || 0, peak * (1 - Math.max(8, 3 * V2.band) / 100));
+  const tgt = V2.r1 || V2.tg || null, hit = tgt && px >= tgt * 0.99;
+  const lots = lotsOf(own), st = lots.filter(l => days(pd(l.d), TODAY) < 365), soon = st.find(l => 365 - days(pd(l.d), TODAY) <= 60);
+  let tax = '';
+  if (st.length) { const u = st.reduce((s, l) => s + l.u, 0); tax = soon ? `${Math.round(soon.u)} shares become long-term on ${fd(addD(soon.d, 365))}. Selling before that is taxed at 20% (short-term) instead of 12.5% above ₹1.25 lakh a year (long-term), so wait if you can.` : `${Math.round(u)} of your shares are less than 1 year old: selling them now is taxed at 20% (short-term).`; }
+  else tax = 'All your shares are over 1 year old: gains are long-term (12.5% above ₹1.25 lakh a year).';
+  const row = (k, v, col) => `<div class="row2" style="padding:6px 0;border-bottom:1px solid var(--line2);font-size:13px"><span class="sub">${k}</span><b style="text-align:right${col ? ';color:' + col : ''}">${v}</b></div>`;
+  return `<section class="card" style="display:flex;flex-direction:column;gap:6px"><h2>Your holding: exit plan</h2>
+   ${row('You own', Math.round(c.units * 100) / 100 + ' shares' + (avg ? ' · avg ' + inr(avg, 2) : ''))}
+   ${pl != null ? row('Profit / loss', (pl >= 0 ? '+' : '') + pl.toFixed(1) + '% · ' + inr(c.pl, 0), pl >= 0 ? 'var(--gain)' : 'var(--loss)') : ''}
+   ${row('Trailing stop', inr(trail, 0) + (px < trail ? ' · already below' : ' · sell if it closes below'), 'var(--loss)')}
+   ${px < trail ? `<div style="background:var(--lossbg);border-radius:10px;padding:9px 11px;font-size:12.5px"><b style="color:var(--loss)">Below the trailing stop:</b> the price has fallen more than ${Math.round(Math.max(8, 3 * V2.band))}% from its recent high. Consider exiting or reducing to protect your gains.</div>` : ''}
+   ${tgt ? row('Target', inr(tgt, 0) + (hit ? ' · reached' : ' · ' + ((tgt / px - 1) * 100).toFixed(1) + '% away'), hit ? 'var(--gain)' : '') : ''}
+   ${hit ? `<div style="background:var(--pri2);border-radius:10px;padding:9px 11px;font-size:12.5px"><b style="color:var(--gain)">Target reached:</b> consider booking part profit (about a third) and keep the rest with the trailing stop.</div>` : ''}
+   ${['Sell', 'Reduce'].includes(V2.v) ? `<div style="background:var(--lossbg);border-radius:10px;padding:9px 11px;font-size:12.5px"><b style="color:var(--loss)">Verdict ${esc(V2.v)}:</b> ${V2.v === 'Sell' ? 'the business and trend are weak. Consider exiting, or at least keep a tight stop.' : 'consider booking some profit near the top of its range.'}</div>` : ''}
+   <div class="sub" style="font-size:12px;line-height:1.45">Tax: ${esc(tax)}</div>
+   <div class="sub" style="font-size:11px">The trailing stop rises with the price (the higher of the support stop and ${Math.round(Math.max(8, 3 * V2.band))}% below the 60-day high) and never goes down. You get a phone alert if it is hit.</div></section>`;
+}
+function trailFor(h) { // used by background alerts
+  try { const V2 = verdictFull(h); if (!V2 || V2.lite) return null; const pts = priceSeries(h).pts, peak = Math.max(...pts.slice(-60).map(q => q[1]));
+    return {stop: +Math.max(V2.stop || 0, peak * (1 - Math.max(8, 3 * V2.band) / 100)).toFixed(2), tgt: V2.r1 || V2.tg || null}; } catch (e) { return null; }
+}
+const _verdictCard110 = verdictCard;
+verdictCard = function (h) {
+  const html = _verdictCard110(h); if (!html) return html;
+  const V2 = verdictFull(h), jr = ENG && ENG.jr, g = jr && jr.by && jr.by['Buy-type'], live = g && (g['3m'] || g['1m']);
+  const liveTxt = live ? `<div class="sub" style="font-size:11.5px">Live record since ${fd(jr.since)}: the app's buy calls did <b style="color:${live.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${live.ex >= 0 ? '+' : ''}${live.ex}%</b> vs the Nifty after ${g['3m'] ? '3 months' : '1 month'} (${live.n} calls). <a data-a="go" data-v="jr" style="color:var(--pri);cursor:pointer">See record</a></div>` : jr ? `<div class="sub" style="font-size:11.5px">Live record started ${fd(jr.since)}; first results after 1 month. <a data-a="go" data-v="jr" style="color:var(--pri);cursor:pointer">See record</a></div>` : '';
+  return moodBanner() + html.replace('<div class="sub" style="font-size:11px">Rules:', liveTxt + '<div class="sub" style="font-size:11px">Rules:') + exitPlan(h, V2);
+};
+/* the stock's own holding screen gets the verdict and exit plan too */
+const _vHolding110 = VIEWS.holding;
+VIEWS.holding = function () {
+  const html = _vHolding110.apply(this, arguments), h = S.holdings.find(x => x.id === V.p);
+  if (!h || !h.sym || (h.cls || 'Stocks') !== 'Stocks') return html;
+  const card = verdictCard(h); if (!card) return html;
+  const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w || !w.children.length) return html;
+  w.children[0].insertAdjacentHTML('afterend', card); return d.innerHTML;
+};
+/* background alerts: trailing stop and target for stocks you own */
+const _alertSpec110 = alertSpec;
+alertSpec = function () {
+  const s = _alertSpec110();
+  for (const it of s.items) { const h = it.kind === 's' && S.holdings.find(x => x.id === it.id); if (!h || !h.sym) continue; const t = trailFor(h); if (!t) continue;
+    it.zone = Object.assign(it.zone || {sc: 0}, {held: true, stop: t.stop, v: 'Reduce'}); if (t.tgt) it.zone.res = +(+t.tgt).toFixed(2); }
+  return s;
+};
+/* ---- live advice record screen ---- */
+function vJr() {
+  const jr = ENG && ENG.jr;
+  if (!jr) return backHeader('Advice record', 'How the app\'s calls really did') + `<div class="wrap"><div class="empty"><b>No record yet</b><div class="note" style="margin-top:6px">The research engine starts the record on its next run.</div></div></div>`;
+  const cell = x => x ? `<b style="color:${x.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${x.ex >= 0 ? '+' : ''}${x.ex}%</b><div class="sub" style="font-size:10.5px">beat ${x.hit}% · ${x.n}</div>` : '<span class="sub">–</span>';
+  const tbl = keys => `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px 4px" class="sub">Call</th>${['1 month', '3 months', '6 months'].map(x => `<th style="text-align:right;padding:6px 4px" class="sub">${x}</th>`).join('')}</tr>
+    ${keys.filter(k => jr.by[k]).map(k => `<tr style="border-top:1px solid var(--line2)"><td style="padding:8px 4px">${vdTag(k) || esc(k)}</td>${['1m', '3m', '6m'].map(l => `<td style="text-align:right;padding:8px 4px">${cell(jr.by[k][l])}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  const any = Object.keys(jr.by).length;
+  const bt = ENG.bt && ENG.bt.by;
+  return backHeader('Advice record', 'Every call the app made, checked with real prices') + `<div class="wrap">
+   <section class="card"><h2>How it works</h2><div class="note" style="margin-top:6px;line-height:1.5">Since ${fd(jr.since)}, every time a Nifty 500 stock's verdict changes, the date and price are saved. After 1, 3 and 6 months the stock's return is compared with the Nifty's. Nothing is filled in with hindsight. ${jr.calls.toLocaleString('en-IN')} calls saved so far.</div></section>
+   ${moodBanner()}
+   <section class="card"><h2>Results so far</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">Average return vs the Nifty · % of calls that beat it · number of calls</div>
+    ${any ? tbl(['Buy-type', 'Hold', 'Sell / Reduce']) + `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:600">By each verdict</summary>${tbl(['Buy', 'Buy in parts', 'Accumulate', 'Buy on dip', 'Wait for results', 'Hold', 'Reduce', 'Sell'])}</details>`
+     : `<div class="note">The first results appear on ${fd(addD(jr.since, 31))}, one month after the start. Good advice should show Buy calls clearly ahead of Sell calls.</div>`}</section>
+   ${bt ? `<section class="card"><h2>For comparison: past-year test</h2><div class="sub" style="font-size:12px;margin:4px 0 6px">Rules replayed on ${fd(ENG.bt.from)} – ${fd(ENG.bt.to)} (3 months ahead). Has hindsight, so trust the live record more.</div>
+     <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(bt).sort((a, b) => b[1].ex - a[1].ex).map(([k, x]) => `<span style="background:var(--line2);border-radius:10px;padding:6px 9px;font-size:12px">${vdTag(k)} <b style="color:${x.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${x.ex >= 0 ? '+' : ''}${x.ex}%</b></span>`).join('')}</div></section>` : ''}
+   ${jr.recent && jr.recent.length ? `<section class="card tight"><div style="padding:12px 0 4px"><h2>Latest calls</h2></div>${jr.recent.slice(0, 30).map(c => `<div class="li" data-a="idea" data-v="s" data-p="${esc(c.s)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0">
+      <div style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(c.n)} ${vdTag(c.v)}</div><div class="d">${fd(c.d)} at ${inr(c.px, 0)} · now ${inr(c.now, 0)}</div></div>
+      <b style="color:${c.ex == null ? 'var(--mute)' : c.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${c.ex == null ? '' : (c.ex >= 0 ? '+' : '') + c.ex + '%'}</b></div>`).join('')}<div class="sub" style="font-size:11px;padding:8px 0">% = stock's move minus the Nifty's since the call.</div></section>` : ''}
+   <div class="note">A guide, not financial advice.</div></div>`;
+}
+VIEWS.jr = vJr;
+FEAT[3][1].unshift(['jr', 'chart', 'var(--pri2)', 'var(--pri)', 'Advice record']);
+/* mood banner on the Watchlist and the stocks tab of Top performers */
+for (const k of ['watch', 'best']) { const o = VIEWS[k]; VIEWS[k] = function () { const h = o.apply(this, arguments); if (k === 'best' && (V.ui.bt || 'f') !== 's') return h; const b = moodBanner(); return b ? h.replace('<div class="wrap">', '<div class="wrap">' + b) : h; }; }
 
 autoSnapshot();
 applyTheme();

@@ -368,6 +368,85 @@ def backtest(P, tickers, nifty, stocks):
             'note': 'Rules replayed every 2 weeks on Nifty 500 prices; fundamentals use today\'s scores, analysts left out.', 'diag': by_diag}
 
 
+def market_mood(nifty, feats):
+    """Nifty trend plus breadth (share of Nifty 500 stocks above their 200-day average)."""
+    if nifty is None or len(nifty) < 200:
+        return None
+    p = [float(x) for x in nifty.values if x == x]
+    px, d50, d200 = p[-1], sum(p[-50:]) / 50, sum(p[-200:]) / 200
+    above = [f['sr']['px'] > f['sr']['d200'] for f in feats.values() if f.get('sr') and f['sr'].get('d200')]
+    br = sum(above) / len(above) * 100 if above else 50
+    up = px > d200
+    if up and px > d50 and br >= 55:
+        lvl, txt = 'Strong', 'Nifty above its 50- and 200-day averages and most stocks rising.'
+    elif not up and br < 40:
+        lvl, txt = 'Weak', 'Nifty below its 200-day average and most stocks falling: buy in parts, keep stop losses tight.'
+    else:
+        lvl, txt = 'Mixed', 'Market direction is unclear: be selective.'
+    return {'lvl': lvl, 'px': rnd(px, 1), 'd50': rnd(d50, 1), 'd200': rnd(d200, 1), 'br': rnd(br, 0), 'txt': txt}
+
+
+BUYISH = ('Buy', 'Buy in parts', 'Accumulate', 'Buy on dip')
+
+
+def journal(stocks, P, tickers, nifty):
+    """Live record of the app's own calls: logs each new verdict with date and price, then scores it after
+    1, 3 and 6 months against the Nifty using real prices. Nothing is back-filled."""
+    J = jload(CACHE / 'journal.json', {'since': str(TODAY), 'last': {}, 'calls': []})
+    today = str(TODAY)
+    n_now = float(nifty.iloc[-1]) if nifty is not None and len(nifty) else None
+    if n_now is None:
+        return None
+    for s, r in stocks.items():
+        v = (r.get('sr') or {}).get('v')
+        if not v or J['last'].get(s) == v:
+            continue
+        J['last'][s] = v
+        J['calls'].append({'s': s, 'v': v, 'd': today, 'px': r['px'], 'nx': rnd(n_now, 2)})
+    cut = str(TODAY - dt.timedelta(days=400))
+    J['calls'] = [c for c in J['calls'] if c['d'] >= cut]
+    nidx = nifty.index
+
+    def price_at(ser, d, days):
+        try:
+            i = ser.index.searchsorted(pd.Timestamp(d)) + days
+            return float(ser.iloc[i]) if i < len(ser) else None
+        except Exception:
+            return None
+    agg = {}
+    for c in J['calls']:
+        ser = P.get(tickers.get(c['s'], ''))
+        if ser is None:
+            continue
+        grp = 'Buy-type' if c['v'] in BUYISH else 'Sell / Reduce' if c['v'] in ('Sell', 'Reduce') else 'Hold'
+        for lab, nd in (('1m', 21), ('3m', 63), ('6m', 126)):
+            a, b = price_at(ser, c['d'], 0), price_at(ser, c['d'], nd)
+            na, nb = price_at(nifty, c['d'], 0), price_at(nifty, c['d'], nd)
+            if None in (a, b, na, nb) or a <= 0 or na <= 0:
+                continue
+            ex = (b / a - 1) - (nb / na - 1)
+            for key in (c['v'], grp):
+                r = agg.setdefault(key, {}).setdefault(lab, [0, 0.0, 0])
+                r[0] += 1
+                r[1] += ex
+                r[2] += ex > 0
+    by = {k: {lab: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for lab, r in d.items()} for k, d in agg.items()}
+    recent = []
+    for c in reversed(J['calls']):
+        if c['v'] not in BUYISH + ('Sell',) or c['d'] == J['since']:
+            continue
+        r = stocks.get(c['s'])
+        if not r:
+            continue
+        ex = (r['px'] / c['px'] - 1 - (n_now / c['nx'] - 1)) * 100 if c.get('nx') else None
+        recent.append({'s': c['s'], 'n': r['n'], 'v': c['v'], 'd': c['d'], 'px': c['px'], 'now': r['px'], 'ex': rnd(ex)})
+        if len(recent) >= 40:
+            break
+    jsave(CACHE / 'journal.json', J)
+    STATUS['journal'] = f"{len(J['calls'])} calls since {J['since']}"
+    return {'since': J['since'], 'by': by, 'recent': recent, 'calls': len(J['calls'])}
+
+
 MOM_W = {'r12': .35, 'r6': .25, 'tr': .25, 'hi': .15}
 
 
@@ -1391,8 +1470,13 @@ def main():
         except Exception as e:
             log('verdict failed', s, type(e).__name__)
         stocks[s] = row
+    mood = market_mood(nifty, feats)
+    if mood and mood['lvl'] == 'Weak':
+        for r in stocks.values():
+            if r.get('sr') and r['sr']['v'] == 'Buy':
+                r['sr']['v'] = 'Buy in parts'
     opp = sorted([{'s': s, 'n': r['n'], 'sc': r['sr']['sc'], 's1': r['sr']['s1'], 'px': r['px']}
-                  for s, r in stocks.items() if r.get('sr') and r['sr']['v'] == 'Buy' and r['sr']['sc'] >= 65 and r['sr']['c'] != 'L'],
+                  for s, r in stocks.items() if r.get('sr') and r['sr']['v'] in ('Buy', 'Buy in parts') and r['sr']['sc'] >= 65 and r['sr']['c'] != 'L'],
                  key=lambda x: -x['sc'])[:15]
     STATUS['verdicts'] = f"{sum(1 for r in stocks.values() if r.get('sr'))} stocks · {len(opp)} at support"
 
@@ -1441,7 +1525,7 @@ def main():
                         sr['v'] = 'Wait for results'
                 elif typ == 'Dividend':
                     sr['exd'] = d
-    opp = [o for o in opp if stocks[o['s']]['sr']['v'] == 'Buy']
+    opp = [o for o in opp if stocks[o['s']]['sr']['v'] in ('Buy', 'Buy in parts')]
     mkt = {}
     try:
         mkt['news'] = google_news('Sensex Nifty stock market today', keep_days=3, limit=8)
@@ -1528,6 +1612,11 @@ def main():
     except Exception as e:
         log('nfo failed:', type(e).__name__, e)
 
+    jr = None
+    try:
+        jr = journal(stocks, P, tickers, nifty)
+    except Exception as e:
+        log('journal failed', type(e).__name__, e)
     bt = None
     try:
         bt = backtest(P, tickers, nifty, stocks)
@@ -1541,7 +1630,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt, 'jr': jr, 'mood': mood}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 
