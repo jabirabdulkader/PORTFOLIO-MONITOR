@@ -384,7 +384,8 @@ def backtest(P, tickers, nifty, stocks, U=None):
         for k in range(2, 6):
             order = sorted(feats, key=lambda s: feats[s][k])
             ranks.append({s: i / (len(order) - 1) * 100 for i, s in enumerate(order)})
-        nr6 = N[t] / N[t - 126] - 1
+        _r = sorted(f[3] for f in feats.values())
+        nr6 = _r[len(_r) // 2]
         secs = {}
         if U:
             for s, f in feats.items():
@@ -1488,7 +1489,8 @@ def main():
     # sector strength: median 6-month return of each sector's stocks vs the Nifty
     secstr = {}
     try:
-        nr6 = float(nifty.iloc[-1] / nifty.iloc[-127] - 1) if nifty is not None and len(nifty) > 127 else 0.0
+        allr6 = sorted(f['r6'] for f in feats.values() if f.get('r6') is not None)
+        nr6 = allr6[len(allr6) // 2] if allr6 else 0.0  # the median Nifty 500 stock
         by = {}
         for s, f in feats.items():
             if f.get('r6') is not None and s in U:
@@ -1566,6 +1568,7 @@ def main():
     crowd = big + [o['s'] for o in opp]
     focus = sorted(set(list(watch_st) + [s for s in crowd if s in tickers]))
     log('events and news for', len(focus), 'stocks')
+    NEWS_FAILS = 0
     for s in focus:
         if not time_ok(0.85):
             STATUS['events'] = 'stopped early (time limit)'
@@ -1575,13 +1578,18 @@ def main():
         except Exception as e:
             log('  events failed', s, type(e).__name__)
         try:
+            if NEWS_FAILS >= 3:
+                raise RuntimeError('news source unavailable, skipped')
             nm = short_name(stocks.get(s, {}).get('n') or s)
             news[s] = google_news(f'"{nm}" share OR stock OR results')
+            NEWS_FAILS = 0
             red = [n for n in news[s] if n['red']]
             if red:
                 stocks[s].setdefault('flags', []).append('Red-flag news: ' + red[0]['t'][:90])
         except Exception as e:
-            log('  news failed', s, type(e).__name__)
+            NEWS_FAILS += 1
+            if NEWS_FAILS <= 3:
+                log('  news failed', s, type(e).__name__)
         time.sleep(0.4)
     STATUS.setdefault('events', f'{sum(len(v) for v in ev.values())} events · NSE ' +
                       ('ok' if nse.ok and nse.fails < 3 else 'unavailable'))

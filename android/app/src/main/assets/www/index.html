@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="160">
+<meta name="app-build" content="161">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3871,7 +3871,7 @@ let verdictFull = function (h) {
     ['Business', 'Valuation', B && B.pe != null ? (B.pe <= 30 ? 1 : B.pe > 60 ? -1 : 0) : e && e.fp ? (e.fp.v >= 50 ? 1 : e.fp.v < 25 ? -1 : 0) : null, B && B.pe != null ? 'P/E ' + B.pe : e && e.fd && e.fd.pe ? 'P/E ' + Math.round(e.fd.pe) : 'no data'],
     ['Price & trend', 'Trend', sr.d200 ? (px > sr.d200 ? 1 : -1) : null, sr.d200 ? (px > sr.d200 ? 'above' : 'below') + ' 200-day average' : 'not enough history'],
     ['Price & trend', 'Momentum', e && e.m != null ? (e.m >= 55 ? 1 : e.m < 40 ? -1 : 0) : null, e && e.m != null ? 'score ' + e.m : 'no data'],
-    ['Price & trend', 'Sector strength', ss ? (ss.vsN > 3 ? 1 : ss.vsN < -3 ? -1 : 0) : null, ss ? esc(secName) + ' ' + (ss.vsN >= 0 ? '+' : '') + ss.vsN + '% vs Nifty (6 months)' : 'no data'],
+    ['Price & trend', 'Sector strength', ss ? (ss.vsN > 3 ? 1 : ss.vsN < -3 ? -1 : 0) : null, ss ? esc(secName) + ' ' + (ss.vsN >= 0 ? '+' : '') + ss.vsN + '% vs the average stock (6 months)' : 'no data'],
     ['Timing', 'Price position', atSup ? 1 : atTop || over ? -1 : 0, atSup ? 'at support (good entry)' : atTop ? 'near the top (wait)' : over ? 'overbought' : 'middle of range'],
     ['Timing', 'Level strength', sr.s1 ? (lvlWord(sr.s1t, sr.s1hv) === 'strong' ? 1 : lvlWord(sr.s1t, sr.s1hv) === 'weak' ? -1 : 0) : null, sr.s1 ? 'support ' + lvlWord(sr.s1t, sr.s1hv) + (sr.s1hv ? ', heavy volume' : '') + (sr.vol ? '' : ' (no volume data)') : 'no support below'],
     ['Outside view', 'Analysts', an ? (/buy/i.test(an.rk) ? 1 : /sell|under/i.test(an.rk) ? -1 : 0) : null, an ? an.rk + (an.up != null ? ' · target ' + (an.up >= 0 ? '+' : '') + an.up + '%' : '') : 'no data']];
@@ -4110,7 +4110,7 @@ function vJr() {
     const row = (a, b) => `<div style="padding:9px 0;border-top:1px solid var(--line2)"><b style="font-size:13.5px">${a}</b><div class="sub" style="font-size:12.5px;line-height:1.5;margin-top:2px">${b}</div></div>`;
     body = `<section class="card"><h2>How the verdict is built</h2>
       ${row('Business · 45%', 'Quality (ROE, ROCE, margins, debt), sales and profit growth, earnings momentum (profit growth and whether it is speeding up), valuation (P/E), promoter holding, loss-making quarters.')}
-      ${row('Price trend · 40%', 'Price vs its 200- and 50-day averages, momentum score (6- and 12-month strength, nearness to the 52-week high), sector strength (sector vs the Nifty over 6 months).')}
+      ${row('Price trend · 40%', 'Price vs its 200- and 50-day averages, momentum score (6- and 12-month strength, nearness to the 52-week high), sector strength (the typical stock in its sector vs the typical Nifty 500 stock over 6 months).')}
       ${row('Outside view · 15%', 'Analyst rating and target price, where available.')}
       ${row('Timing', 'Support and resistance from the last year: weekly turning points count double, daily ones once, heavy-volume ones extra. Near resistance, a 52-week high or overbought means "Buy on dip"; at support means "Buy".')}
       ${row('Guards', 'No Buy in the 5 days before results, after a loss-making quarter or two falling quarters. A weak market turns "Buy" into "Buy in parts".')}
