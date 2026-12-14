@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="163">
+<meta name="app-build" content="164">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4177,6 +4177,247 @@ VIEWS.mkt = function () {
   const old = [...w.children].find(el => el.tagName === 'SECTION' && /linear-gradient/.test(el.getAttribute('style') || '')); if (!old) return html;
   old.outerHTML = stockHero(h, V2);
   w.querySelectorAll('h2').forEach(x => { if (/^Why the signal is/.test(x.textContent)) x.textContent = 'Short-term price signal: ' + x.textContent.replace(/^Why the signal is\s*/, ''); });
+  return d.innerHTML;
+};
+
+/* ======================= v1.12 Mutual fund screen: verdict, units, tax, SIP, peers, overlap, consistency, projection, goal, alerts ======================= */
+const FD = {};
+function fundCalc(h) {
+  const c = calcHolding(h), e = engMf(h) || {}, ser = priceSeries(h), pts = ser.pts || [], nav = h.nav != null ? h.nav : (pts.length ? pts[pts.length - 1][1] : null);
+  const txs = S.txns.filter(t => t.h === h.id).sort((a, b) => a.d < b.d ? -1 : 1), buys = txs.filter(t => BUY(t.t) && t.u > 0);
+  const catTxt = (h.cat || '') + ' ' + (e.cat || '') + ' ' + h.name;
+  const elss = /elss|tax sav/i.test(catTxt), equity = !/debt|liquid|gilt|bond|money market|overnight|credit|duration|floater/i.test(catTxt);
+  const lots = lotsOf(h), lockCut = addD(todayIso, -1096), ltCut = addD(todayIso, equity ? -365 : -730);
+  const locked = elss ? lots.filter(l => l.d > lockCut) : [], lockedU = locked.reduce((s, l) => s + l.u, 0);
+  const nextUnlock = locked.length ? addD(locked.map(l => l.d).sort()[0], 1096) : null;
+  const ltLots = lots.filter(l => l.d <= ltCut), ltGain = nav ? ltLots.reduce((s, l) => s + l.u * (nav - l.px), 0) : 0, ltU = ltLots.reduce((s, l) => s + l.u, 0);
+  const flows = txs.filter(t => t.a).map(t => [t.d, BUY(t.t) ? -t.a : t.a]); if (c.val > 0) flows.push([todayIso, c.val]);
+  let xr = null; try { xr = flows.length > 1 ? xirr(flows) : null; } catch (er) { }
+  const bnav = buys.map(t => t.a / t.u).filter(v => v > 0), lo = bnav.length ? Math.min(...bnav) : null, hi = bnav.length ? Math.max(...bnav) : null;
+  const avg = c.units ? c.inv / c.units : null, last = buys.length ? buys[buys.length - 1] : null;
+  const sipOn = !!(h.sip && h.sip.on), stopped = !sipOn && last && days(pd(last.d), TODAY) > 45;
+  const amts = buys.slice(-6).map(t => t.a).sort((a, b) => a - b), sipAmt = h.sip && h.sip.amt ? h.sip.amt : amts.length ? amts[Math.floor(amts.length / 2)] : 0;
+  let cont = null;
+  if (stopped && sipAmt && pts.length > 30) { let u = 0, n = 0, d = addD(last.d, 30), j = 0;
+    while (d <= todayIso) { while (j < pts.length - 1 && pts[j + 1][0] <= d) j++; if (pts[j][0] <= d && pts[j][1] > 0) { u += sipAmt / pts[j][1]; n++; } d = addD(d, 30); }
+    if (n) cont = {n, put: n * sipAmt, val: u * nav + c.val, extra: u * nav}; }
+  const A = calcAll(), mfVal = A.act.filter(x => x.h.cls === 'Mutual Funds').reduce((s, x) => s + x.val, 0);
+  const peer = e.peer || null, blk = peer && ENG && ENG.fu ? ENG.fu[peer.cat] : null;
+  let best = null; if (blk) { const L = (blk.all || []).filter(r => r[4] != null && (r[6] || 0) >= 3 && !/series|fixed term|closed|interval/i.test(r[1])); best = L.length ? L.reduce((a, b) => b[4] > a[4] ? b : a) : (blk.top || []).reduce((a, b) => (b.r3 || -99) > (a ? a.r3 || -99 : -99) ? b : a, null); if (best && Array.isArray(best)) best = {c: best[0], n: best[1], r3: best[4], sc: best[7]}; }
+  const mine = (e.hold && e.hold.items) || [], key = it => it[1] || it[0];
+  const ovl = A.act.filter(x => x.h.cls === 'Mutual Funds' && x.h.id !== h.id).map(x => { const o = engMf(x.h); const it = (o && o.hold && o.hold.items) || []; if (!it.length || !mine.length) return null;
+    const m = {}; for (const q of it) m[key(q)] = (m[key(q)] || 0) + (q[4] || 0); let s = 0; for (const q of mine) if (m[key(q)]) s += Math.min(q[4] || 0, m[key(q)]); return {h: x.h, pct: s}; }).filter(Boolean).sort((a, b) => b.pct - a.pct);
+  let cons = null; const ns = niftySer();
+  if (pts.length > 800 && ns && ns.pts.length > 800) { const N = ns.pts, nv = d => { let lo2 = 0, hi2 = N.length - 1; while (lo2 < hi2) { const m = (lo2 + hi2 + 1) >> 1; if (N[m][0] <= d) lo2 = m; else hi2 = m - 1; } return N[lo2][1]; };
+    const R = []; for (let i = 756; i < pts.length; i += 21) { const f = Math.pow(pts[i][1] / pts[i - 756][1], 1 / 3) - 1, b = Math.pow(nv(pts[i][0]) / nv(pts[i - 756][0]), 1 / 3) - 1; R.push([pts[i][0], f * 100, b * 100]); }
+    const w = pts.slice(-756); let pk = 0, dd = 0, pkd = null, ddd = null; for (const q of w) { if (q[1] > pk) { pk = q[1]; pkd = q[0]; } const x = q[1] / pk - 1; if (x < dd) { dd = x; ddd = [pkd, q[0]]; } }
+    let ndd = null; if (ddd) { const a = nv(ddd[0]); let m2 = 0; for (const q of N) if (q[0] >= ddd[0] && q[0] <= ddd[1]) m2 = Math.min(m2, q[1] / a - 1); ndd = m2 * 100; }
+    cons = R.length > 5 ? {R: R.slice(-60), beat: Math.round(R.filter(r => r[1] > r[2]).length / R.length * 100), dd: dd * 100, ndd} : null; }
+  // fund verdict
+  const mx = e.mx || {}, f = e.f != null ? e.f : 50, rankPct = peer && peer.n ? 1 - (peer.rank - 1) / peer.n : 0.5;
+  let sc = f + (rankPct - 0.5) * 30 + (mx.r3 != null && blk && blk.medR3 != null ? Math.max(-10, Math.min(10, (mx.r3 - blk.medR3) * 2)) : 0) + (e.m != null ? (e.m - 50) * 0.15 : 0);
+  sc = Math.round(Math.max(0, Math.min(100, sc)));
+  const ovMax = ovl.length ? ovl[0].pct : 0, better = best && mx.r3 != null && best.r3 != null && best.r3 - mx.r3 >= 3 && best.c !== h.code ? best : null;
+  let v, why;
+  if (sc >= 70) { v = sipOn ? 'Continue SIP' : ovMax > 40 ? 'Hold' : 'Add'; why = 'Strong fund' + (peer ? `, ranked ${peer.rank} of ${peer.n} in ${peer.cat}` : '') + '.' + (v === 'Hold' ? ` It overlaps ${Math.round(ovMax)}% with ${ovl[0].h.short || ovl[0].h.name}, so adding gives little extra spread.` : sipOn ? ' Keep your SIP going.' : ' A good place for new money.'); }
+  else if (sc >= 55) { v = sipOn ? 'Continue SIP' : 'Hold'; why = 'Good fund' + (mx.r1 != null && blk && blk.medR1 != null && mx.r1 < blk.medR1 ? ', weak last year' : '') + (peer ? ` (rank ${peer.rank} of ${peer.n})` : '') + '. Keep it; no need to change.'; }
+  else if (sc >= 40) { v = 'Watch'; why = 'Average fund' + (peer ? ` (rank ${peer.rank} of ${peer.n})` : '') + '. Keep watching; if it stays in the bottom half another year, consider switching.'; }
+  else { v = better ? 'Switch' : 'Reduce'; why = 'Weak fund' + (peer ? ` (rank ${peer.rank} of ${peer.n})` : '') + '.' + (better ? ` ${better.n.replace(/\s*-\s*(direct|growth).*$/i, '')} has done ${(better.r3 - mx.r3).toFixed(1)} points a year better over 3 years.` : ' Move money gradually to a better fund in the same category.'); }
+  if (better && v !== 'Switch' && sc < 55) why += ` A stronger choice: ${better.n.replace(/\s*-\s*(direct|growth).*$/i, '')}.`;
+  if (v === 'Switch' || v === 'Reduce') { const lk = elss && lockedU > 0.001; const g = nav ? lots.reduce((s, l) => s + l.u * (nav - l.px), 0) : 0;
+    why += lk ? ` ${Math.round(lockedU)} units are still locked until ${fd(nextUnlock)}.` : g > 0 ? ` Selling now triggers tax on ${inr(g, 0)} of gains${ltGain < g ? ' (part short-term at 20%)' : ''}.` : ''; }
+  const tags = [];
+  if (mx.cons != null) tags.push([mx.cons >= 70 ? 1 : mx.cons < 40 ? -1 : 0, `Beat Nifty ${Math.round(mx.cons)}%`]);
+  if (e.m != null) tags.push([e.m >= 60 ? 1 : e.m < 40 ? -1 : 0, 'Momentum ' + e.m]);
+  if (mx.r1 != null) tags.push([blk && blk.medR1 != null ? (mx.r1 >= blk.medR1 ? 1 : -1) : 0, `1 yr ${mx.r1 >= 0 ? '+' : ''}${mx.r1}%`]);
+  const er = e.meta && e.meta.er; if (er != null && blk && blk.medEr) tags.push([er <= blk.medEr ? 1 : -1, er <= blk.medEr ? 'Low cost' : 'Costly']);
+  if (ovMax > 40) tags.push([-1, `${Math.round(ovMax)}% overlap`]);
+  return {c, e, ser, pts, nav, txs, buys, elss, equity, lots, lockedU, nextUnlock, ltGain, ltU, xr, lo, hi, avg, last, sipOn, stopped, sipAmt, cont, mfVal, peer, blk, best, better, ovl, cons, sc, v, why, tags, er};
+}
+const FV_COL = v => /Add|Continue/.test(v) ? ['#0B8F6F', 'var(--pri2)'] : v === 'Hold' ? ['#0B8F6F', 'var(--pri2)'] : v === 'Watch' ? ['#B45309', 'var(--warnbg)'] : ['#B42318', 'var(--lossbg)'];
+const fx = (v, d) => v == null ? '–' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d == null ? 1 : d) + '%';
+function fundHero(h, F) {
+  const c = F.c, g = c.val - c.inv, gp = c.inv ? g / c.inv * 100 : null, [vc] = FV_COL(F.v), today = h.prevNav && F.nav ? (F.nav - h.prevNav) * c.units : h.prevClose && F.nav ? (F.nav - h.prevClose) * c.units : null;
+  let spark = '';
+  if (F.pts.length > 10 && F.txs.length) { const d0 = F.txs[0].d, P = F.pts.filter(q => q[0] >= d0); if (P.length > 5) {
+    const step = Math.max(1, Math.floor(P.length / 80)), S2 = []; let ti = 0, u = 0, inv = 0;
+    for (let i = 0; i < P.length; i += step) { const d = P[i][0]; while (ti < F.txs.length && F.txs[ti].d <= d) { const t = F.txs[ti++]; if (BUY(t.t)) { u += t.u || 0; inv += t.a || 0; } else if (t.u) { const av = u ? inv / u : 0; u -= t.u; inv -= t.u * av; } } S2.push([u * P[i][1], inv]); }
+    S2.push([c.val, c.inv]); const mx2 = Math.max(...S2.map(s => Math.max(s[0], s[1]))) || 1, W = 354, H = 70, X = i => i / (S2.length - 1) * W, Y = v => H - 4 - v / mx2 * (H - 10);
+    const vp = S2.map((s, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(s[0]).toFixed(1)).join(' '), ip = S2.map((s, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(s[1]).toFixed(1)).join(' ');
+    spark = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;margin-top:10px"><defs><linearGradient id="fhg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="${vp} L${W} ${H} L0 ${H}Z" fill="url(#fhg)"/><path d="${vp}" fill="none" stroke="#fff" stroke-width="2.2"/><path d="${ip}" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.3" stroke-dasharray="4 4"/></svg>
+     <div style="display:flex;justify-content:space-between;font-size:10.5px;opacity:.75"><span>${fd(d0)}</span><span>━ value ┅ invested</span><span>today</span></div>`; } }
+  const box = (l, v2) => `<div style="background:rgba(255,255,255,.14);border-radius:14px;padding:8px 10px"><div style="font-size:11px;opacity:.8">${l}</div><b style="font-size:14px">${v2}</b></div>`;
+  return `<section style="border-radius:24px;padding:18px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#2BD4A4 0%,#0E8F72 40%,#0A5E4E 100%);box-shadow:0 14px 30px rgba(14,143,114,.25);position:relative;overflow:hidden">
+   <div class="row2" style="align-items:flex-start;gap:10px"><div><div style="font-size:11.5px;opacity:.8;font-weight:600;letter-spacing:.3px">CURRENT VALUE</div><div style="font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.1">${inr(c.val, 0)}</div>
+     <div style="font-weight:700;font-size:13.5px;color:${g >= 0 ? '#D1FAE5' : '#FECACA'};margin-top:3px">${g >= 0 ? '▲ +' : '▼ −'}${inr(Math.abs(g), 0)}${gp != null ? ' · ' + fx(gp) : ''}</div></div>
+    <div style="text-align:right"><div style="font-size:11px;opacity:.8;font-weight:600;margin-bottom:6px">FUND VERDICT</div><span style="background:#fff;color:${vc};font-weight:800;font-size:14px;padding:6px 13px;border-radius:999px;white-space:nowrap">${esc(F.v)}</span></div></div>
+   ${spark}
+   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">${box('Yearly return', F.xr != null ? F.xr.toFixed(1) + '%' : (c.cagr != null ? c.cagr.toFixed(1) + '%' : '–'))}${box('Invested', inr(c.inv, 0))}${box('NAV', F.nav ? inr(F.nav, 2) : '–')}</div></section>`;
+}
+const fcard = (icon, col, title, right, body, extra) => `<section class="card" style="display:flex;flex-direction:column;gap:10px;${extra || ''}"><div class="row2"><div style="display:flex;align-items:center;gap:9px;font-weight:700;font-size:14.5px"><span style="width:28px;height:28px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:${col}22;color:${col};font-size:14px;font-weight:800">${icon}</span>${title}</div>${right || ''}</div>${body}</section>`;
+const ftag = (txt, col, bg) => `<span style="padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:${bg};color:${col};white-space:nowrap">${txt}</span>`;
+const fbar = (pct, col) => `<div style="height:8px;border-radius:4px;background:var(--line2);overflow:hidden"><i style="display:block;height:100%;width:${Math.max(2, Math.min(100, pct))}%;background:${col};border-radius:4px"></i></div>`;
+const fbox = (l, v2, sub, col) => `<div style="background:var(--line2);border-radius:12px;padding:9px 10px"><div class="sub" style="font-size:11px">${l}</div><b style="font-size:15px;${col ? 'color:' + col : ''}">${v2}</b>${sub ? `<div class="sub" style="font-size:10.5px">${sub}</div>` : ''}</div>`;
+function fundUnits(h, F) {
+  const c = F.c, X = v => F.lo != null && F.hi > F.lo ? (v - F.lo) / (F.hi - F.lo) * 100 : 50, ratio = F.avg && F.nav ? F.nav / F.avg : null;
+  const firstD = F.buys.length ? F.buys[0].d : c.first, held = firstD ? days(pd(firstD), TODAY) : null;
+  return fcard('#', '#3B6FD8', 'Your units', `<span class="sub" style="font-size:11px">${h.navDate ? 'NAV ' + fd(h.navDate) : ''}</span>`, `
+   <div class="row2" style="align-items:flex-end"><div><div class="sub" style="font-size:11.5px">Units held</div><div style="font-size:26px;font-weight:800;letter-spacing:-.5px">${c.units.toLocaleString('en-IN', {maximumFractionDigits: 3})}</div></div>
+    <div style="text-align:right"><div class="sub" style="font-size:11.5px">Value per unit</div><div style="font-weight:700;font-size:15px">${F.avg ? inr(F.avg, 2) : '–'} <span class="sub">→</span> <span style="color:${ratio >= 1 ? 'var(--gain)' : 'var(--loss)'}">${F.nav ? inr(F.nav, 2) : '–'}</span></div>${ratio ? `<div style="font-size:11.5px;font-weight:600;color:${ratio >= 1 ? 'var(--gain)' : 'var(--loss)'}">${ratio >= 1 ? '+' : '−'}${inr(Math.abs(F.nav - F.avg), 2)} a unit (${ratio.toFixed(1)}×)</div>` : ''}</div></div>
+   ${F.lo != null && F.hi > F.lo ? `<div><div class="row2 sub" style="font-size:11px"><span>Lowest buy ${inr(F.lo, 2)}</span><span>Your average ${inr(F.avg, 2)}</span><span>Highest buy ${inr(F.hi, 2)}</span></div>
+     <div style="position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#10B981,#FBBF24 60%,#F87171);margin-top:6px;opacity:.85"><span style="position:absolute;left:calc(${X(F.avg)}% - 9px);top:-4px;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #3B6FD8"></span></div></div>` : ''}
+   <div class="grid2">${F.elss ? fbox('Free to sell', (c.units - F.lockedU).toLocaleString('en-IN', {maximumFractionDigits: 3}), F.lockedU > 0.001 ? 'past the 3-year lock-in' : 'all past the 3-year lock-in', 'var(--gain)') + fbox('Locked', F.lockedU > 0.001 ? F.lockedU.toLocaleString('en-IN', {maximumFractionDigits: 3}) : '0', F.nextUnlock ? 'next unlock ' + fd(F.nextUnlock) : 'nothing locked') : fbox('Long-term units', F.ltU.toLocaleString('en-IN', {maximumFractionDigits: 3}), F.equity ? 'held over 1 year' : 'held over 2 years') + fbox('Short-term units', Math.max(0, c.units - F.ltU).toLocaleString('en-IN', {maximumFractionDigits: 3}), 'taxed higher if sold')}
+    ${fbox('Bought in', F.buys.length + (F.buys.length === 1 ? ' buy' : ' buys'), F.buys.length ? fd(F.buys[0].d) + ' – ' + fd(F.buys[F.buys.length - 1].d) : '')}${fbox('Share of your funds', F.mfVal ? (c.val / F.mfVal * 100).toFixed(1) + '%' : '–', held ? 'held ' + held.toLocaleString('en-IN') + ' days' : '')}</div>
+   <div class="row2" style="font-size:12.5px;border-top:1px solid var(--line2);padding-top:8px"><span class="sub">AMFI code</span><span>${esc(h.code || '–')}</span></div>`);
+}
+function fundVerdict(h, F) {
+  const [vc, vb] = FV_COL(F.v), R = 31, L = 2 * Math.PI * R;
+  return fcard('✦', vc, 'Fund verdict', F.peer ? ftag(`Rank ${F.peer.rank} of ${F.peer.n}`, vc, vb) : '', `
+   <div style="display:flex;gap:14px;align-items:center"><svg width="74" height="74" viewBox="0 0 74 74" style="flex:none"><circle cx="37" cy="37" r="${R}" stroke="var(--line2)" stroke-width="8" fill="none"/><circle cx="37" cy="37" r="${R}" stroke="${vc}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - F.sc / 100)).toFixed(1)}" transform="rotate(-90 37 37)"/><text x="37" y="43" text-anchor="middle" font-size="19" font-weight="800" fill="currentColor">${F.sc}</text></svg>
+    <div style="font-size:13px;line-height:1.5"><b style="color:${vc};font-size:16px">${esc(F.v)}</b><div>${esc(F.why)}</div></div></div>
+   ${F.tags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${F.tags.map(([s, t2]) => ftag((s === 1 ? '✓ ' : s === -1 ? '✗ ' : '– ') + t2, s === 1 ? 'var(--gain)' : s === -1 ? 'var(--loss)' : 'var(--warn)', s === 1 ? 'var(--pri2)' : s === -1 ? 'var(--lossbg)' : 'var(--warnbg)')).join('')}</div>` : ''}
+   ${F.better && F.v === 'Switch' ? `<button class="btn sec" data-a="nfoFund" data-p="${esc(F.better.c)}" data-n="${esc(F.better.n)}" data-c="${esc(F.peer ? F.peer.cat : '')}">See ${esc(F.better.n.replace(/\s*-\s*(direct|growth).*$/i, ''))} ›</button>` : ''}
+   <div class="sub" style="font-size:11px">Score from fund quality, rank in its category, 3-year return vs the category, momentum and overlap. A guide, not advice.</div>`);
+}
+function fundTax(h, F) {
+  if (!F.equity || F.ltGain < 1000) return '';
+  const free = Math.min(F.ltGain, 125000), save = free * 0.125, lim = 125000;
+  return fcard('₹', '#D97706', 'Book profit tax-free', ftag('Save ≈ ' + inr(save, 0), '#3B2A05', '#FBBF24'), `
+   <div style="font-size:12.5px;line-height:1.5">${F.ltGain <= lim ? `Your long-term gain of <b>${inr(F.ltGain, 0)}</b> fits in the <b>₹1.25 lakh</b> yearly tax-free limit.` : `Your long-term gain is ${inr(F.ltGain, 0)}; the first <b>₹1.25 lakh</b> a year is tax-free.`} Sell and buy back before <b>31 Mar</b> to reset your cost, so less tax later.</div>
+   ${fbar(Math.min(100, F.ltGain / lim * 100), 'linear-gradient(90deg,#FBBF24,#F59E0B)')}<div class="row2 sub" style="font-size:11px"><span>${inr(Math.min(F.ltGain, lim), 0)} used</span><span>₹1,25,000 limit</span></div>
+   <div class="sub" style="font-size:11px">The limit is for all your equity funds and shares together this year. ${F.elss ? 'Units bought back start a new 3-year lock-in.' : 'Exit load may apply.'}</div>`, 'background:linear-gradient(135deg,rgba(251,191,36,.12),transparent 70%);border-color:rgba(217,119,6,.35)');
+}
+function fundSip(h, F) {
+  if (!F.buys.length) return '';
+  const st = F.sipOn ? ftag('Active · ' + inr(h.sip.amt, 0) + '/month', 'var(--gain)', 'var(--pri2)') : F.stopped ? ftag('Stopped ' + fd(F.last.d).replace(/^\d+ /, ''), 'var(--warn)', 'var(--warnbg)') : ftag('Recent buy', 'var(--gain)', 'var(--pri2)');
+  const first = F.buys[0].d, span = Math.max(1, days(pd(first), TODAY)), act = days(pd(first), pd(F.last.d)) / span * 100;
+  const adv = F.sipOn ? (/Switch|Reduce/.test(F.v) ? 'Move this SIP to a better fund' : 'Keep it going') : /Add|Continue|Hold/.test(F.v) ? 'Restart the SIP' : F.better ? 'Start a SIP in a better fund' : 'Wait';
+  return fcard('↻', '#3B6FD8', 'SIP status', st, `
+   <div style="display:flex;gap:4px;align-items:center"><div style="height:6px;flex:${Math.max(3, act)};border-radius:3px;background:#10B981"></div>${act < 97 ? `<div style="height:6px;flex:${100 - act};border-radius:3px;background:repeating-linear-gradient(90deg,var(--line3) 0 6px,transparent 6px 10px)"></div>` : ''}</div>
+   <div class="row2 sub" style="font-size:11px"><span>${fd(first)} · ${F.buys.length} buys</span><span>today</span></div>
+   ${F.cont ? `<div class="row2" style="font-size:12.5px;border-top:1px solid var(--line2);padding-top:8px"><span class="sub">If ${inr(F.sipAmt, 0)}/month had continued</span><b>≈ ${inr(F.cont.val, 0)}</b></div><div class="sub" style="font-size:11px">${F.cont.n} more SIPs of ${inr(F.sipAmt, 0)} (${inr(F.cont.put, 0)}) would be worth ${inr(F.cont.extra, 0)} today.</div>` : ''}
+   <div class="row2" style="font-size:12.5px;border-top:1px solid var(--line2);padding-top:8px"><span class="sub">Advice</span><b style="color:${/Restart|Keep/.test(adv) ? 'var(--gain)' : 'var(--warn)'}">${adv}</b></div>`);
+}
+function fundPeers(h, F) {
+  const b = F.blk, mx = (F.e && F.e.mx) || {}; if (!b || mx.r3 == null) return '';
+  const top = F.best && F.best.r3 != null ? F.best.r3 : null, max = Math.max(mx.r3, b.medR3 || 0, top || 0, 1);
+  const row = (l, v, bold, col) => `<div><div class="row2" style="font-size:12.5px"><span style="${bold ? 'font-weight:700;color:var(--gain)' : ''}">${l}</span><b style="${bold ? 'color:var(--gain)' : ''}">${v.toFixed(1)}%</b></div><div style="margin-top:4px">${fbar(v / max * 100, col)}</div></div>`;
+  return fcard('◎', '#7C3AED', 'Vs other ' + esc(F.peer.cat.replace(/\s*\(.*\)/, '')) + ' funds', '<span class="sub" style="font-size:11px">3-yr return / yr</span>', `<div style="display:flex;flex-direction:column;gap:9px">
+    ${top != null ? row('Best: ' + esc(F.best.n.replace(/\s*-\s*(direct|growth).*$/i, '').replace(/\s+Fund$/i, '')), top, false, '#64748B') : ''}${row('Your fund', mx.r3, true, 'linear-gradient(90deg,#10B981,#34D399)')}${b.medR3 != null ? row('Category average', b.medR3, false, '#64748B') : ''}</div>
+    <div class="sub" style="font-size:11px">${b.n} funds in the category · 1-year: yours ${fx(mx.r1)}, average ${fx(b.medR1)}</div>`);
+}
+function fundCostOverlap(h, F) {
+  const e = F.e || {}, b = F.blk, er = F.er, o = F.ovl[0];
+  const reg = /regular/i.test(h.name + ' ' + (e.n || ''));
+  const cost = `<div class="card" style="padding:12px"><div class="sub" style="font-size:11.5px">Cost / year</div><div style="font-weight:700;font-size:16px;margin:4px 0 8px">${er != null ? er.toFixed(2) + '%' : '–'}</div>${er != null && b && b.medEr ? fbar(er / (b.medEr * 2) * 100, er <= b.medEr ? '#10B981' : '#F87171') : fbar(0, '#64748B')}<div class="sub" style="font-size:11px;margin-top:5px">${b && b.medEr ? 'Category ' + b.medEr.toFixed(2) + '% · ' : ''}${reg ? '<span style="color:var(--loss)">Regular plan</span>' : 'Direct ✓'}</div></div>`;
+  const ov = `<div class="card" style="padding:12px"><div class="sub" style="font-size:11.5px">Overlap</div><div style="font-weight:700;font-size:16px;margin:4px 0 8px;color:${o && o.pct > 40 ? 'var(--warn)' : ''}">${o ? Math.round(o.pct) + '%' : '–'}</div>${fbar(o ? o.pct : 0, o && o.pct > 40 ? '#FBBF24' : '#10B981')}<div class="sub" style="font-size:11px;margin-top:5px">${o ? 'with ' + esc((o.h.short || o.h.name).slice(0, 26)) : 'no other fund data yet'}</div></div>`;
+  return `<div class="grid2">${cost}${ov}</div>${F.ovl.length > 1 ? `<details class="card" style="padding:10px 14px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Overlap with each of your funds</summary>${F.ovl.map(x => `<div class="row2" style="font-size:12.5px;padding:6px 0;border-top:1px solid var(--line2)"><span>${esc(x.h.short || x.h.name)}</span><b style="color:${x.pct > 40 ? 'var(--warn)' : ''}">${Math.round(x.pct)}%</b></div>`).join('')}</details>` : ''}`;
+}
+function fundConsistency(h, F) {
+  const C = F.cons; if (!C) return '';
+  const W = 330, H = 90, vs = C.R.flatMap(r => [r[1], r[2]]), mn = Math.min(...vs, 0), mx = Math.max(...vs), X = i => i / (C.R.length - 1) * W, Y = v => H - 6 - (v - mn) / Math.max(1e-6, mx - mn) * (H - 12);
+  const p = k => C.R.map((r, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(r[k]).toFixed(1)).join(' ');
+  return fcard('〜', '#10B981', 'Consistency', '<span class="sub" style="font-size:11px">3-yr return, measured monthly</span>', `
+   <svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)"/><path d="${p(2)}" fill="none" stroke="#64748B" stroke-width="1.8" stroke-dasharray="5 4"/><path d="${p(1)}" fill="none" stroke="#10B981" stroke-width="2.4"/></svg>
+   <div class="sub" style="font-size:11px;display:flex;gap:14px"><span><span style="color:#10B981">━</span> Fund</span><span>┅ Nifty 50</span><span>${fd(C.R[0][0])} – ${fd(C.R[C.R.length - 1][0])}</span></div>
+   <div class="grid2">${fbox('Beat the Nifty', C.beat + '% of the time', 'over 3-year periods', C.beat >= 60 ? 'var(--gain)' : C.beat < 40 ? 'var(--loss)' : '')}${fbox('Biggest fall, 3 yrs', fx(C.dd), C.ndd != null ? 'Nifty ' + fx(C.ndd) + ' at the same time' : '', 'var(--loss)')}</div>`);
+}
+function fundProjection(h, F) {
+  const mx = (F.e && F.e.mx) || {}, base = mx.r5 != null ? mx.r5 : mx.r3 != null ? mx.r3 : F.equity ? 12 : 7, r = Math.max(F.equity ? 7 : 5, Math.min(F.equity ? 15 : 8, base));
+  const amt = +V.ui.fpa || Math.max(500, Math.round((F.sipAmt || 2000) / 500) * 500), yrs = +V.ui.fpy || 10, n = yrs * 12;
+  const fv = rr => { const i = Math.pow(1 + rr / 100, 1 / 12) - 1; return amt * ((Math.pow(1 + i, n) - 1) / i) * (1 + i) + F.c.val * Math.pow(1 + rr / 100, yrs); };
+  const lo = fv(r - 4), mid = fv(r), hi = fv(r + 4), put = amt * n + F.c.val, W = 330, H = 100;
+  const curve = rr => { const pts = []; for (let k = 0; k <= 20; k++) { const m = n * k / 20, i = Math.pow(1 + rr / 100, 1 / 12) - 1; pts.push(amt * ((Math.pow(1 + i, m) - 1) / i) * (1 + i) + F.c.val * Math.pow(1 + rr / 100, m / 12)); } return pts; };
+  const cl = curve(r - 4), cm = curve(r), ch = curve(r + 4), Y = v => H - 4 - v / hi * (H - 10), X = k => k / 20 * W;
+  const path = a => a.map((v, k) => (k ? 'L' : 'M') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+  return fcard('↗', '#3B6FD8', `If you invest ${inr(amt, 0)} / month`, '', `
+   <div style="display:flex;gap:6px;flex-wrap:wrap">${[1000, 2000, 5000, 10000].map(a => `<button class="chip ${amt === a ? 'on' : ''}" data-a="ui" data-k="fpa" data-v="${a}" style="height:30px;font-size:12px">${inr(a, 0)}</button>`).join('')}${[5, 10, 15].map(y => `<button class="chip ${yrs === y ? 'on' : ''}" data-a="ui" data-k="fpy" data-v="${y}" style="height:30px;font-size:12px">${y} yrs</button>`).join('')}</div>
+   <svg viewBox="0 0 ${W} ${H}" width="100%"><path d="${path(ch)} L${W} ${Y(cl[20])} ${cl.slice().reverse().map((v, k) => 'L' + X(20 - k).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ')}Z" fill="#3B6FD8" opacity=".15"/><path d="${path(cm)}" fill="none" stroke="#3B6FD8" stroke-width="2.4"/><line x1="0" y1="${Y(F.c.val)}" x2="${W}" y2="${Y(put)}" stroke="#64748B" stroke-width="1.3" stroke-dasharray="4 4"/></svg>
+   <div class="row2"><div><div class="sub" style="font-size:11px">In ${yrs} years, typical (${r.toFixed(0)}% a year)</div><b style="font-size:18px;color:#3B6FD8">≈ ${inr(mid, 0)}</b></div><div style="text-align:right"><div class="sub" style="font-size:11px">Weak → strong</div><b>${inr(lo, 0)} – ${inr(hi, 0)}</b></div></div>
+   <div class="sub" style="font-size:11px">┅ money in: ${inr(put, 0)} (today's value plus new SIPs). Based on this fund's past return, ±4% a year. Not a promise.</div>`);
+}
+function fundGoal(h, F) {
+  const G = (S.goals || []), A = calcAll(), linked = G.filter(g => g.link !== 'all' && (g.link || []).includes(h.id));
+  if (!G.length) return `<button class="card" data-a="go" data-v="plan" data-p="goal" style="text-align:left;cursor:pointer;display:flex;align-items:center;gap:12px"><span style="width:42px;height:42px;border-radius:12px;background:#EDE9FE;display:flex;align-items:center;justify-content:center;flex:none;color:#7C3AED;font-weight:800">◎</span><span style="flex:1"><b style="display:block;font-size:14px">Link to a goal</b><span class="sub" style="font-size:12px">Retirement, house, education: set a goal in Planning</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
+  const g = linked[0];
+  if (!g) return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">Link this fund to a goal</b><div style="display:flex;gap:6px;flex-wrap:wrap">${G.map(x => `<button class="chip" data-a="fundGoal" data-p="${esc(h.id)}" data-g="${esc(x.id)}" style="height:32px">${esc(x.name)}</button>`).join('')}</div></section>`;
+  const c = goalCalc(g, A), pct = Math.round(c.pctNow), R = 23, L = 2 * Math.PI * R;
+  return `<section class="card" style="display:flex;align-items:center;gap:14px"><svg width="56" height="56" viewBox="0 0 56 56" style="flex:none"><circle cx="28" cy="28" r="${R}" stroke="var(--line2)" stroke-width="7" fill="none"/><circle cx="28" cy="28" r="${R}" stroke="#7C3AED" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - Math.min(100, pct) / 100)).toFixed(1)}" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="currentColor">${pct}%</text></svg>
+   <div style="flex:1;min-width:0"><b style="font-size:14px">Goal: ${esc(g.name)}</b><div class="sub" style="font-size:12px;margin-top:2px">${inr(c.cur, 0)} of ${inr(g.target, 0)} · ${fd(g.date)}</div><div style="font-size:12px;margin-top:2px;color:${c.on ? 'var(--gain)' : 'var(--warn)'}">${c.on ? 'On track' : inr(c.pmt, 0) + '/month more needed'}</div></div>
+   <button data-a="fundGoalOff" data-p="${esc(h.id)}" data-g="${esc(g.id)}" style="border:0;background:none;color:#7C3AED;font-weight:700;font-size:12px;cursor:pointer">Unlink</button></section>`;
+}
+function fundAlerts(h, F) {
+  const P = (S.fundAl || {})[h.id] || {}, sw = (k, on) => `<button data-a="fundAl" data-p="${esc(h.id)}" data-k="${k}" aria-label="toggle" style="width:42px;height:24px;border-radius:12px;border:0;background:${on ? '#10B981' : 'var(--line3)'};position:relative;cursor:pointer;flex:none"><span style="position:absolute;top:3px;${on ? 'right:3px' : 'left:3px'};width:18px;height:18px;border-radius:50%;background:#fff"></span></button>`;
+  const row = (l, sub, k, on) => `<div class="row2" style="padding:8px 0;border-top:1px solid var(--line2);gap:10px"><div><div style="font-size:13px">${l}</div><div class="sub" style="font-size:11px">${sub}</div></div>${sw(k, on)}</div>`;
+  const fall = P.fall || 10;
+  return fcard('🔔', '#D97706', 'Alerts for this fund', '', `<div>
+   ${row('Verdict changes', 'e.g. Hold → Switch', 'v', P.v !== false)}
+   ${row('Fund manager changes', F.e && F.e.meta && F.e.meta.fm ? 'now: ' + esc(F.e.meta.fm) : 'when the research data shows a change', 'fm', P.fm !== false)}
+   ${row(`NAV falls ${fall}% from its recent high`, 'checked during the day', 'fall', !!P.fallOn)}
+   ${F.elss ? row('Lock-in ends', F.nextUnlock ? 'next on ' + fd(F.nextUnlock) : 'when units bought later unlock', 'lock', P.lock !== false) : ''}
+   <div style="display:flex;gap:6px;margin-top:6px">${[5, 10, 15, 20].map(x => `<button class="chip ${fall === x ? 'on' : ''}" data-a="fundAlFall" data-p="${esc(h.id)}" data-v="${x}" style="height:28px;font-size:11.5px">${x}%</button>`).join('')}</div></div>`);
+}
+function fundFacts(F) {
+  const m = (F.e && F.e.meta) || {}; const rows = [['Fund manager', m.fm], ['Fund size', m.aum ? '₹' + Math.round(m.aum).toLocaleString('en-IN') + ' cr' : ''], ['Benchmark', m.bench], ['Exit load', m.el], ['Started', m.start ? fd(m.start) : ''], ['Category', F.peer ? F.peer.cat : (F.e && F.e.cat)]].filter(r => r[1]);
+  return rows.map(r => `<div class="row2" style="font-size:12.5px;padding:7px 0;border-top:1px solid var(--line2);gap:12px"><span class="sub">${r[0]}</span><span style="text-align:right">${esc(String(r[1]))}</span></div>`).join('');
+}
+const _vHolding112 = VIEWS.holding;
+VIEWS.holding = function () {
+  const html = _vHolding112.apply(this, arguments), h = S.holdings.find(x => x.id === V.p);
+  if (!h || h.cls !== 'Mutual Funds' || S.fundClassic) return html;
+  let F; try { F = fundCalc(h); } catch (er) { console.log(er); return html; }
+  FD[h.id] = {v: F.v, sc: F.sc};
+  const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w) return html;
+  const kids = [...w.children], find = fn => kids.find(fn);
+  const scores = find(el => /^Scores/.test((el.querySelector('h2') || el).textContent.trim()));
+  const full = find(el => el.dataset && el.dataset.a === 'go' && /analysis/i.test(el.textContent));
+  const txs = find(el => /^Transactions/.test((el.querySelector('h2') || el).textContent.trim()));
+  const btns = find(el => el.tagName === 'DIV' && /Add buy/.test(el.textContent));
+  const del = find(el => el.dataset && el.dataset.a === 'delHolding');
+  const e = F.e || {}, lockTax = `<div class="grid2">${F.elss ? `<div class="card" style="padding:12px"><div class="sub" style="font-size:11.5px">🔓 Lock-in</div><div style="font-weight:700;font-size:16px;margin-top:4px;color:${F.lockedU > 0.001 ? 'var(--warn)' : 'var(--gain)'}">${F.lockedU > 0.001 ? Math.round(F.lockedU) + ' units locked' : 'All free'}</div><div class="sub" style="font-size:11px">${F.nextUnlock ? 'next unlock ' + fd(F.nextUnlock) : 'past 3 years'}</div></div>` : `<div class="card" style="padding:12px"><div class="sub" style="font-size:11.5px">Exit load</div><div style="font-weight:700;font-size:14px;margin-top:4px">${e.meta && e.meta.el ? esc(e.meta.el.slice(0, 40)) : '–'}</div></div>`}
+    <div class="card" style="padding:12px"><div class="sub" style="font-size:11.5px">🧾 Tax if sold</div><div style="font-weight:700;font-size:16px;margin-top:4px">${F.ltU >= F.c.units - 0.001 ? 'Long-term' : F.ltU > 0 ? 'Partly long-term' : 'Short-term'}</div><div class="sub" style="font-size:11px">${F.equity ? '12.5% above ₹1.25 L · short-term 20%' : 'taxed at your income slab'}</div></div></div>`;
+  const inside = `<details class="card" style="padding:4px 14px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:10px 0"><div><b style="font-size:14px">Inside the fund</b><div class="sub" style="font-size:11.5px">${e.hold ? e.hold.items.length + ' stocks · ' : ''}scores · manager, size, exit load</div></div><span class="sub">›</span></summary>${fundFacts(F)}${scores ? scores.outerHTML : ''}${full ? full.outerHTML : ''}</details>`;
+  const txsBox = txs ? `<details class="card" style="padding:4px 14px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:10px 0"><div><b style="font-size:14px">Transactions</b><div class="sub" style="font-size:11.5px">${F.txs.length} entries · ${inr(F.c.inv, 0)} invested${F.last ? ' · last ' + fd(F.last.d) : ''}</div></div><span style="color:var(--pri);font-weight:700;font-size:12px">Show all</span></summary>${txs.outerHTML}</details>` : '';
+  w.innerHTML = fundHero(h, F) + fundUnits(h, F) + fundVerdict(h, F) + fundTax(h, F) + fundSip(h, F) + lockTax + fundPeers(h, F) + fundCostOverlap(h, F) + fundConsistency(h, F) + fundProjection(h, F) + fundGoal(h, F) + fundAlerts(h, F) + inside + txsBox + (btns ? btns.outerHTML : '') + (del ? del.outerHTML : '')
+    + `<button data-a="fundClassic" style="border:0;background:none;color:var(--mute);font-size:12px;cursor:pointer;padding:8px">Show the classic layout</button>`;
+  return d.innerHTML;
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="fundGoal"],[data-a="fundGoalOff"],[data-a="fundAl"],[data-a="fundAlFall"],[data-a="fundClassic"]'); if (!el) return; e.stopPropagation();
+  const a = el.dataset.a, p = el.dataset.p;
+  if (a === 'fundClassic') { S.fundClassic = !S.fundClassic; save(); return render(); }
+  if (a === 'fundGoal' || a === 'fundGoalOff') { const g = (S.goals || []).find(x => x.id === el.dataset.g); if (!g) return; if (g.link === 'all' || !g.link) g.link = [];
+    g.link = a === 'fundGoal' ? [...new Set([...g.link, p])] : g.link.filter(x => x !== p); save(); toast(a === 'fundGoal' ? 'Linked to ' + g.name : 'Unlinked'); return render(); }
+  S.fundAl = S.fundAl || {}; const P = S.fundAl[p] = S.fundAl[p] || {};
+  if (a === 'fundAlFall') { P.fall = +el.dataset.v; P.fallOn = true; }
+  else { const k = el.dataset.k; if (k === 'fall') P.fallOn = !P.fallOn; else P[k] = P[k] === false; }
+  save(); render(); if (typeof pushAlerts === 'function') try { pushAlerts(); } catch (er) { }
+}, true);
+/* phone alerts: NAV fall (price alert), lock-in end dates, verdict and manager changes (sent once, as a dated alert) */
+const _alertSpec112 = alertSpec;
+alertSpec = function () {
+  const s = _alertSpec112(); S.fundSeen = S.fundSeen || {}; let dirty = false;
+  for (const h of S.holdings.filter(x => x.cls === 'Mutual Funds' && calcHolding(x).active)) {
+    const P = (S.fundAl || {})[h.id] || {}; let F; try { F = fundCalc(h); } catch (er) { continue; }
+    const it = s.items.find(i => i.id === h.id);
+    if (it && P.fallOn && F.pts.length > 20) { const pk = Math.max(...F.pts.slice(-63).map(q => q[1])); it.alerts = (it.alerts || []).concat([{t: 'below', v: +(pk * (1 - (P.fall || 10) / 100)).toFixed(4)}]); }
+    if (F.elss && P.lock !== false) for (const l of F.lots.filter(l2 => l2.d > addD(todayIso, -1096))) { const u = addD(l.d, 1096); s.dates.push({id: 'lk:' + h.id + ':' + u, d: u, title: 'ELSS units unlocked', body: `${h.short || h.name}: ${l.u.toFixed(3)} units bought ${fd(l.d)} can now be sold.`, open: 'holding:' + h.id}); }
+    const seen = S.fundSeen[h.id] || {};
+    if (P.v !== false && seen.v && seen.v !== F.v) s.dates.push({id: 'fv:' + h.id + ':' + F.v + ':' + todayIso, d: todayIso, title: `${h.short || h.name}: ${seen.v} → ${F.v}`, body: F.why.slice(0, 160), open: 'holding:' + h.id});
+    const fm = F.e && F.e.meta && F.e.meta.fm;
+    if (P.fm !== false && fm && seen.fm && seen.fm !== fm) s.dates.push({id: 'fm:' + h.id + ':' + todayIso, d: todayIso, title: `${h.short || h.name}: fund manager changed`, body: `Now managed by ${fm} (was ${seen.fm}). Check the fund verdict.`, open: 'holding:' + h.id});
+    if (seen.v !== F.v || (fm && seen.fm !== fm)) { S.fundSeen[h.id] = {v: F.v, fm: fm || seen.fm}; dirty = true; }
+  }
+  if (dirty) try { save(true); } catch (er) { }
+  return s;
+};
+/* fund verdict tag in the Holdings list */
+const _vHoldings112 = VIEWS.holdings;
+VIEWS.holdings = function () {
+  const html = _vHoldings112.apply(this, arguments); const d = document.createElement('div'); d.innerHTML = html;
+  d.querySelectorAll('[data-a="go"][data-v="holding"]').forEach(el => { const h = S.holdings.find(x => x.id === el.dataset.p); if (!h || h.cls !== 'Mutual Funds') return;
+    let v = FD[h.id] && FD[h.id].v; if (!v) try { v = fundCalc(h).v; FD[h.id] = {v}; } catch (er) { return; }
+    const [c, bg] = FV_COL(v); const t = el.querySelector('.d, .sub'); if (t) t.insertAdjacentHTML('beforeend', ` <span style="display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:8px;background:${bg};color:${c}">${esc(v)}</span>`); });
   return d.innerHTML;
 };
 

@@ -1093,6 +1093,18 @@ def fund_metrics(s):
             'roll': {k.strftime('%Y-%m'): round(float(v), 4) for k, v in roll.items()}}
 
 
+EXTRA_FUNDS, FUND_META = set(), {}
+
+
+def kuvera_meta(k):
+    fm = k.get('fund_manager')
+    if isinstance(fm, list):
+        fm = ', '.join(str(x.get('name', x)) if isinstance(x, dict) else str(x) for x in fm)
+    return {'t': NOW.timestamp(), 'er': fnum(k.get('expense_ratio')), 'aum': fnum(k.get('aum')),
+            'fm': (str(fm)[:80] if fm else ''), 'el': str(k.get('exit_load') or '')[:120], 'bench': str(k.get('benchmark') or '')[:80],
+            'risk': str(k.get('crisil_rating') or k.get('risk') or k.get('volatility') or '')[:30], 'start': str(k.get('start_date') or '')[:10]}
+
+
 def fund_universe(U, name_idx, namemap):
     cache = jload(CACHE / 'fund_universe.json', {})
     try:
@@ -1172,6 +1184,18 @@ def fund_universe(U, name_idx, namemap):
 
     # expense ratio, AUM and holdings for the shortlisted funds (cached for a month)
     meta = jload(CACHE / 'fund_meta.json', {})
+    for c in sorted(EXTRA_FUNDS):  # the funds in the watch list too: cost, manager, exit load
+        if c not in uni or not uni[c].get('isin'):
+            continue
+        mt = meta.get(c)
+        if (not mt or 'fm' not in mt or NOW.timestamp() - mt.get('t', 0) > 30 * 86400) and time_ok(0.9):
+            try:
+                k = get('https://mf.captnemo.in/kuvera/' + uni[c]['isin'], tries=2).json()
+                meta[c] = kuvera_meta(k[0] if isinstance(k, list) else k)
+            except Exception:
+                pass
+        if meta.get(c):
+            FUND_META[c] = meta[c]
     hcache = jload(CACHE / 'mf_holdings.json', {})
     for cat, blk in fu.items():
         for i, row in enumerate(blk['top']):
@@ -1181,7 +1205,7 @@ def fund_universe(U, name_idx, namemap):
                 try:
                     k = get('https://mf.captnemo.in/kuvera/' + uni[c]['isin'], tries=2).json()
                     k = k[0] if isinstance(k, list) else k
-                    mt = {'t': NOW.timestamp(), 'er': fnum(k.get('expense_ratio')), 'aum': fnum(k.get('aum'))}
+                    mt = kuvera_meta(k)
                     meta[c] = mt
                 except Exception:
                     pass
@@ -1686,9 +1710,17 @@ def main():
 
     fu, fr = {}, {}
     try:
+        EXTRA_FUNDS.update(mfs.keys())
         fu, fr, allnames = fund_universe(U, name_idx, namemap)
         jsave(CACHE / 'namemap.json', namemap)
+        for cat, blk in fu.items():  # typical cost of the category
+            ers = sorted(r['er'] for r in blk['top'] if r.get('er'))
+            if ers:
+                blk['medEr'] = ers[len(ers) // 2]
         for code, row in mfs.items():
+            mt = FUND_META.get(code)
+            if mt:
+                row['meta'] = {k: v for k, v in mt.items() if k != 't' and v not in (None, '')}
             pc = code if code in fr else peer_code(row['n'], fr, allnames)
             if pc:
                 cat, sc, rank, n = fr[pc]
