@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="164">
+<meta name="app-build" content="165">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4420,6 +4420,110 @@ VIEWS.holdings = function () {
     const [c, bg] = FV_COL(v); const t = el.querySelector('.d, .sub'); if (t) t.insertAdjacentHTML('beforeend', ` <span style="display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:8px;background:${bg};color:${c}">${esc(v)}</span>`); });
   return d.innerHTML;
 };
+
+/* ======================= v1.13 Holdings → Funds: donut, fund house badges, detail tiles, verdict filter, attention ======================= */
+const AMC_MAP = [[/mirae/i, 'MIRAE', '#8B5CF6'], [/hdfc/i, 'HDFC', '#3B82F6'], [/icici/i, 'ICICI', '#F97316'], [/\bsbi\b/i, 'SBI', '#06B6D4'], [/kotak/i, 'KOTAK', '#EF4444'], [/aditya|absl|birla/i, 'ABSL', '#E11D48'],
+  [/\bquant\b/i, 'QUANT', '#14B8A6'], [/\btata\b/i, 'TATA', '#6366F1'], [/motilal/i, 'MOSL', '#EAB308'], [/\baxis\b/i, 'AXIS', '#DB2777'], [/nippon/i, 'NIPPON', '#F43F5E'], [/sundaram/i, 'SUND', '#0EA5E9'],
+  [/white\s*oak/i, 'WOAK', '#94A3B8'], [/bandhan/i, 'BNDHN', '#F59E0B'], [/canara/i, 'CANARA', '#22D3EE'], [/parag|ppfas/i, 'PPFAS', '#818CF8'], [/\buti\b/i, 'UTI', '#60A5FA'], [/\bdsp\b/i, 'DSP', '#A3A3A3'],
+  [/edelweiss/i, 'EDEL', '#38BDF8'], [/invesco/i, 'INVSC', '#A78BFA'], [/franklin/i, 'FT', '#93C5FD'], [/\blic\b/i, 'LIC', '#FACC15'], [/hsbc/i, 'HSBC', '#F87171'], [/\bpgim\b/i, 'PGIM', '#C084FC'],
+  [/baroda/i, 'BOB', '#FB923C'], [/mahindra/i, 'MAHIN', '#F87171'], [/\bnj\b/i, 'NJ', '#4ADE80'], [/union/i, 'UNION', '#60A5FA'], [/\bjm\b/i, 'JM', '#FBBF24'], [/zerodha/i, 'ZRDHA', '#38BDF8'], [/groww/i, 'GROWW', '#34D399'], [/navi/i, 'NAVI', '#2DD4BF'], [/\bitis?\b/i, 'ITI', '#F472B6'], [/360\s*one|iifl/i, '360', '#A3E635'], [/shriram/i, 'SHRIRM', '#FB7185'], [/quantum/i, 'QNTM', '#FCD34D'], [/samco/i, 'SAMCO', '#FDBA74'], [/trust/i, 'TRUST', '#67E8F9'], [/helios/i, 'HELIOS', '#FDE047'], [/old bridge/i, 'OLDBR', '#D8B4FE'], [/bajaj/i, 'BAJAJ', '#60A5FA']];
+function amcOf(h) { const s = (h.amc || '') + ' ' + h.name; for (const [re, c, col] of AMC_MAP) if (re.test(s)) return {c, col, n: (h.amc || '').replace(/\s*mutual fund\s*$/i, '') || c}; const w = h.name.split(/\s+/)[0].toUpperCase().slice(0, 5); return {c: w, col: '#94A3B8', n: h.name.split(/\s+/)[0]}; }
+function amcBadge(h, sz) { const a = amcOf(h), s = sz || 38, fs = a.c.length <= 3 ? s * .32 : a.c.length <= 4 ? s * .27 : a.c.length <= 5 ? s * .23 : s * .2;
+  return `<span style="width:${s}px;height:${s}px;border-radius:${s * .32}px;background:${a.col}24;color:${a.col};border:1px solid ${a.col}40;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${fs.toFixed(1)}px;letter-spacing:-.2px;flex:none">${a.c}</span>`; }
+const FCAT = [['Sector / Thematic', '#10B981', /sector|thematic/i], ['ELSS', '#8B5CF6', /elss|tax sav/i], ['Index / ETF', '#3B82F6', /index|etf|nifty|sensex|\bbse\b/i], ['Gold / Silver', '#EAB308', /gold|silver|precious/i],
+  ['Flexi / Multi cap', '#F59E0B', /flexi|multi|focused|large & mid|value|contra|dividend yield/i], ['Large / Mid / Small', '#EC4899', /large|mid|small/i], ['Hybrid', '#14B8A6', /hybrid|balanced|arbitrage|asset alloc|equity sav/i], ['Debt', '#64748B', /debt|liquid|gilt|bond|money market|overnight|duration|credit|floater/i]];
+function fcatOf(h) { const c = h.cat || '', n = c + ' ' + h.name, F = k => FCAT.find(x => x[0] === k);
+  if (/elss|tax sav/i.test(n)) return F('ELSS'); if (/gold|silver|precious/i.test(n)) return F('Gold / Silver'); if (/index|etf|nifty|sensex|\bbse\b|bharat 22/i.test(n)) return F('Index / ETF');
+  if (/sector|thematic/i.test(c)) return F('Sector / Thematic'); if (/hybrid|balanced|arbitrage|asset alloc|equity sav/i.test(n)) return F('Hybrid'); if (/debt|liquid|gilt|bond|money market|overnight|duration|credit|floater/i.test(c)) return F('Debt');
+  if (/flexi|multi|focused|large & mid|value|contra|dividend yield/i.test(n)) return F('Flexi / Multi cap'); if (/large|mid|small/i.test(n)) return F('Large / Mid / Small'); return ['Other', '#94A3B8']; }
+function fundSpark(h, col, w, ht) { const P = (priceSeries(h).pts || []).slice(-90); if (P.length < 5) return ''; const v = P.map(p => p[1]), mn = Math.min(...v), mx = Math.max(...v), W = w || 100, H = ht || 30;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" style="display:block"><path d="${v.map((y, i) => (i ? 'L' : 'M') + (i / (v.length - 1) * W).toFixed(1) + ' ' + (H - 3 - (y - mn) / Math.max(1e-9, mx - mn) * (H - 6)).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`; }
+window.fundSearch = q => { q = (q || '').toLowerCase().trim(); V.ui.fq = q; document.querySelectorAll('[data-fs]').forEach(el => { el.style.display = !q || el.dataset.fs.includes(q) ? '' : 'none'; }); document.querySelectorAll('[data-fgrp]').forEach(g => { g.style.display = [...g.querySelectorAll('[data-fs]')].some(el => el.style.display !== 'none') ? '' : 'none'; }); };
+function vFunds() {
+  const A = calcAll(), all = A.act.filter(x => x.h.cls === 'Mutual Funds');
+  const tabsN = [['all', 'All ' + A.act.length], ['mf', 'Funds ' + all.length], ['st', 'Stocks ' + A.act.filter(x => x.h.cls === 'Stocks' || x.h.cls === 'Global Stocks').length], ['ot', 'Other ' + A.act.filter(x => !isMarket(x.h)).length]];
+  const seg = `<div class="seg" style="grid-template-columns:repeat(4,1fr)">${tabsN.map(t => `<button data-a="ui" data-k="tab" data-v="${t[0]}" class="${t[0] === 'mf' ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+  const top = header('Holdings', '', `<div style="display:flex;gap:8px"><button class="btn sm sec" data-a="go" data-v="addHolding" style="display:flex;align-items:center;gap:6px">${ic('plus', 'currentColor', 18)}New</button></div>`);
+  if (!all.length) return top + `<div class="wrap">${seg}<div class="empty"><b>No mutual funds yet</b><div class="note" style="margin:6px 0 10px">Add a fund to start tracking it.</div><button class="btn sm" data-a="go" data-v="addHolding">Add fund</button></div></div>` + navBar('holdings');
+  const R = all.map(x => { let F = null; try { F = fundCalc(x.h); FD[x.h.id] = {v: F.v, sc: F.sc}; } catch (er) { } return {x, h: x.h, F, c: dayChg(x), cat: fcatOf(x.h), amc: amcOf(x.h)}; });
+  const val = all.reduce((s, x) => s + x.val, 0), inv = all.reduce((s, x) => s + x.inv, 0), dc = R.filter(r => r.c), dsum = dc.reduce((s, r) => s + r.c.d, 0), up = dc.filter(r => r.c.d > 0).length;
+  let xr = null; try { const fl = []; for (const x of all) fl.push(...holdingFlows(x.h, x).filter(f => f[0] !== todayIso || f[1] < 0)); fl.sort((a, b) => a[0] < b[0] ? -1 : 1); fl.push([todayIso, val]); xr = xirr(fl); } catch (er) { }
+  // donut by category
+  const cats = {}; for (const r of R) { const k = r.cat[0]; cats[k] = cats[k] || {n: k, c: r.cat[1], v: 0, k: 0}; cats[k].v += r.x.val; cats[k].k++; }
+  const CP = Object.values(cats).sort((a, b) => b.v - a.v), RR = 58, L = 2 * Math.PI * RR; let off = 0;
+  const arcs = CP.map(p => { const len = p.v / val * L, g = CP.length > 1 ? 2.5 : 0; const s = `<circle cx="75" cy="75" r="${RR}" stroke="${p.c}" stroke-dasharray="${Math.max(0.5, len - g).toFixed(1)} ${L.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}"/>`; off += len; return s; }).join('');
+  const big = val >= 1e7 ? '₹' + (val / 1e7).toFixed(2) + ' Cr' : val >= 1e5 ? '₹' + (val / 1e5).toFixed(2) + ' L' : inr(val, 0), gp = inv ? (val - inv) / inv * 100 : 0;
+  const donutCard = `<section class="card" style="display:flex;gap:14px;align-items:center;background:radial-gradient(130% 120% at 0% 0%,rgba(16,185,129,.13),transparent 60%),var(--card)">
+   <svg width="148" height="148" viewBox="0 0 150 150" style="flex:none"><circle cx="75" cy="75" r="${RR}" stroke="var(--line2)" stroke-width="15" fill="none"/><g transform="rotate(-90 75 75)" fill="none" stroke-width="15">${arcs}</g>
+    <text x="75" y="63" text-anchor="middle" fill="var(--mute)" font-size="10" font-weight="600">${all.length} FUNDS</text><text x="75" y="84" text-anchor="middle" fill="currentColor" font-size="${big.length > 9 ? 16 : 19}" font-weight="800">${big}</text><text x="75" y="101" text-anchor="middle" fill="${gp >= 0 ? '#10B981' : '#EF4444'}" font-size="11.5" font-weight="700">${spct(gp)}</text></svg>
+   <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:12px">${CP.slice(0, 7).map(p => `<div class="row2" style="gap:6px"><span style="display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden"><i style="width:8px;height:8px;border-radius:3px;background:${p.c};flex:none"></i>${esc(p.n)}</span><b>${Math.round(p.v / val * 100)}%</b></div>`).join('')}</div></section>`;
+  const mini = (l, v2, c) => `<div class="card" style="padding:10px 11px"><div class="sub" style="font-size:11px">${l}</div><b style="font-size:15.5px;${c ? 'color:' + c : ''}">${v2}</b></div>`;
+  const kp = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${mini('Gain', (val - inv >= 0 ? '+' : '−') + (Math.abs(val - inv) >= 1e5 ? '₹' + (Math.abs(val - inv) / 1e5).toFixed(2) + ' L' : inr(Math.abs(val - inv), 0)), val >= inv ? 'var(--gain)' : 'var(--loss)')}${mini('Today', dc.length ? sinr(dsum) : '–', dsum >= 0 ? 'var(--gain)' : 'var(--loss)')}${mini('Yearly return', xr != null ? xr.toFixed(1) + '%' : '–')}</div>
+   <div class="sub" style="font-size:11.5px;display:flex;justify-content:space-between;padding:0 4px;margin-top:-4px"><span>Invested ${inr(inv, 0)}</span><span>${dc.length ? up + ' up · ' + (dc.length - up) + ' down today' : ''}</span></div>`;
+  // needs attention
+  const att = [];
+  for (const r of R) if (r.F && /Switch|Reduce/.test(r.F.v)) att.push(['#EF4444', 'var(--lossbg)', r.F.v, r.h.short || r.h.name, (r.x.ret != null ? spct(r.x.ret) + ' · ' : '') + (r.F.better ? 'better fund available' : 'weak in its category'), r.h.id]);
+  for (const r of R) if (r.x.ret != null && r.x.ret < -10 && !att.some(a => a[5] === r.h.id)) att.push(['#EF4444', 'var(--lossbg)', 'Loss ' + spct(r.x.ret), r.h.short || r.h.name, sinr(r.x.pl) + ' so far', r.h.id]);
+  const seenP = new Set(); for (const r of R) if (r.F && r.F.ovl[0] && r.F.ovl[0].pct > 40) { const o = r.F.ovl[0], key = [r.h.id, o.h.id].sort().join(); if (seenP.has(key)) continue; seenP.add(key); att.push(['#F59E0B', 'var(--warnbg)', 'Overlap ' + Math.round(o.pct) + '%', (r.h.short || r.h.name).split(' ').slice(0, 3).join(' ') + ' + ' + (o.h.short || o.h.name).split(' ').slice(0, 3).join(' '), 'same stocks, little extra spread', r.h.id]); }
+  const reg = R.filter(r => /regular/i.test((r.h.plan || '') + ' ' + r.h.name)); if (reg.length) att.push(['#F59E0B', 'var(--warnbg)', 'Regular plan', reg.length === 1 ? reg[0].h.short || reg[0].h.name : reg.length + ' funds', 'higher yearly cost · Direct plan is cheaper', reg[0].h.id]);
+  for (const r of R) if (r.F && r.F.stopped && /Add|Hold|Continue/.test(r.F.v)) att.push(['#3B82F6', 'rgba(59,130,246,.12)', 'SIP stopped', r.h.short || r.h.name, 'good fund · last buy ' + fd(r.F.last.d), r.h.id]);
+  const attH = att.length ? `<div class="row2" style="padding:2px 4px 0"><b style="font-size:15px">Needs attention</b><span class="sub" style="font-size:12px">${att.length}</span></div>
+   <div style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px">${att.map(a => `<button data-a="go" data-v="holding" data-p="${a[5]}" style="flex:none;width:228px;text-align:left;border:0;border-radius:16px;padding:11px 13px;background:${a[1]};cursor:pointer;color:var(--ink);font-size:12px;line-height:1.4"><b style="color:${a[0]}">${esc(a[2])}</b> · <b>${esc(a[3])}</b><div class="sub" style="font-size:11.5px;margin-top:3px">${esc(a[4])}</div></button>`).join('')}</div>` : '';
+  // filters
+  const vf = V.ui.fv || 'all', srt = V.ui.fs || 'val', grp = S.fGrp || 'none', lay = S.fLay || 'grid';
+  const vcount = k => R.filter(r => r.F && (k === 'Add' ? /Add|Continue/.test(r.F.v) : k === 'Switch' ? /Switch|Reduce/.test(r.F.v) : r.F.v === k)).length;
+  const vchips = [['all', 'All ' + R.length], ...['Add', 'Hold', 'Watch', 'Switch'].map(k => [k, k + ' ' + vcount(k)]).filter(c => +c[1].split(' ')[1] > 0)];
+  const chip = (k, v2, l, on, col) => `<button class="chip ${on ? 'on' : ''}" data-a="ui" data-k="${k}" data-v="${v2}" style="height:32px;font-size:12.5px;flex:none;${!on && col ? 'color:' + col : ''}">${l}</button>`;
+  const filt = `<div style="display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--mute)" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input placeholder="Search your ${R.length} funds" value="${esc(V.ui.fq || '')}" oninput="fundSearch(this.value)" style="flex:1;border:0;background:none;height:42px;font-size:14px;color:var(--ink);outline:none;min-width:0"></div>
+   <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${vchips.map(([k, l]) => chip('fv', k, l, vf === k, k === 'Switch' ? 'var(--loss)' : k === 'Watch' ? 'var(--warn)' : '')).join('')}</div>
+   <div style="display:flex;gap:6px;align-items:center"><div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1">${[['val', 'Value'], ['ret', 'Return'], ['day', 'Today'], ['units', 'Units']].map(([k, l]) => chip('fs', k, l + (srt === k ? ' ↓' : ''), srt === k)).join('')}<span style="width:1px;background:var(--line2);flex:none;margin:4px 2px"></span>${[['none', 'No groups'], ['amc', 'Fund house'], ['cat', 'Category']].map(([k, l]) => `<button class="chip ${grp === k ? 'on' : ''}" data-a="fGrp" data-v="${k}" style="height:32px;font-size:12.5px;flex:none">${l}</button>`).join('')}</div>
+    <button data-a="fLay" aria-label="Grid or list" style="width:34px;height:34px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;flex:none;font-size:14px">${lay === 'grid' ? '☰' : '▦'}</button></div>`;
+  let L2 = R.filter(r => vf === 'all' || (r.F && (vf === 'Add' ? /Add|Continue/.test(r.F.v) : vf === 'Switch' ? /Switch|Reduce/.test(r.F.v) : r.F.v === vf)));
+  const sk = {val: r => r.x.val, ret: r => r.x.ret != null ? r.x.ret : -1e9, day: r => r.c ? r.c.p : -1e9, units: r => r.x.units}[srt] || (r => r.x.val); L2.sort((a, b) => sk(b) - sk(a));
+  const u3 = n => n.toLocaleString('en-IN', {maximumFractionDigits: 3});
+  const pill = v2 => { const [c, bg] = FV_COL(v2); return `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:7px;background:${bg};color:${c};white-space:nowrap">${esc(v2)}</span>`; };
+  const tile = r => { const x = r.x, F = r.F, pos = (x.pl || 0) >= 0, col = pos ? '#10B981' : '#EF4444', w = val ? x.val / val * 100 : 0, nav = F && F.nav != null ? F.nav : x.price, avg = x.units ? x.inv / x.units : null;
+    const plan = /regular/i.test((r.h.plan || '') + r.h.name) ? 'Regular' : 'Direct';
+    return `<button data-a="go" data-v="holding" data-p="${r.h.id}" data-fs="${esc((r.h.name + ' ' + (r.h.short || '') + ' ' + r.amc.c + ' ' + (r.h.cat || '')).toLowerCase())}" class="card" style="text-align:left;cursor:pointer;padding:12px;display:flex;flex-direction:column;gap:0;min-width:0;position:relative">
+     <div class="row2" style="align-items:flex-start">${amcBadge(r.h, 34)}${F ? pill(F.v) : ''}</div>
+     <div style="font-size:12.5px;font-weight:700;margin-top:8px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(r.h.short || r.h.name)}</div>
+     <div class="sub" style="font-size:10px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.cat[0])} · ${plan}</div>
+     <b style="font-size:16px;margin-top:6px;letter-spacing:-.3px">${inr(x.val, 0)}</b>
+     <span style="font-size:11px;font-weight:700;color:${col}">${x.ret != null ? sinr(x.pl).replace('.00', '') + ' · ' + spct(x.ret) : 'At cost'}</span>
+     <div style="margin-top:4px">${fundSpark(r.h, col)}</div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line2);font-size:11px">
+      <div style="min-width:0"><div class="sub" style="font-size:9.5px;font-weight:600">UNITS</div><b style="white-space:nowrap">${u3(x.units)}</b></div>
+      <div style="min-width:0"><div class="sub" style="font-size:9.5px;font-weight:600">INVESTED</div><b style="white-space:nowrap">${inr(x.inv, 0)}</b></div>
+      <div style="min-width:0"><div class="sub" style="font-size:9.5px;font-weight:600">AVG → NAV ₹</div><b style="white-space:nowrap;font-size:10.5px">${avg ? avg.toFixed(2) : '–'} → <span style="color:${nav >= avg ? 'var(--gain)' : 'var(--loss)'}">${nav != null ? (+nav).toFixed(2) : '–'}</span></b></div>
+      <div style="min-width:0"><div class="sub" style="font-size:9.5px;font-weight:600">TODAY</div><b style="white-space:nowrap;font-size:10.5px" class="${r.c ? cls(r.c.d) : ''}">${r.c ? sinr(r.c.d) + ' · ' + spct(r.c.p) : '–'}</b></div></div>
+     <div class="row2 sub" style="font-size:9.5px;margin-top:8px"><span>${w.toFixed(1)}% of funds</span><span>${F ? F.buys.length + (F.buys.length === 1 ? ' buy' : ' buys') : ''}${F && F.sipOn ? ' · SIP' : ''}</span></div>
+     <div style="height:4px;border-radius:2px;background:var(--line2);margin-top:4px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, w * 4)}%;background:${r.amc.col};border-radius:2px"></i></div></button>`; };
+  const row = r => { const x = r.x, col = (x.pl || 0) >= 0 ? 'var(--gain)' : 'var(--loss)';
+    return `<button data-a="go" data-v="holding" data-p="${r.h.id}" data-fs="${esc((r.h.name + ' ' + (r.h.short || '') + ' ' + r.amc.c + ' ' + (r.h.cat || '')).toLowerCase())}" style="display:flex;gap:11px;align-items:center;width:100%;padding:11px 0;border:0;border-top:1px solid var(--line2);background:none;text-align:left;cursor:pointer;color:var(--ink)">${amcBadge(r.h, 38)}
+     <span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.h.short || r.h.name)}</b><span class="sub" style="font-size:11px;display:flex;gap:6px;align-items:center;margin-top:2px">${r.F ? pill(r.F.v) : ''}${u3(x.units)} units${r.c ? ` · <span class="${cls(r.c.d)}">${spct(r.c.p)}</span>` : ''}</span></span>
+     <span style="text-align:right;flex:none"><b style="display:block;font-size:14px">${inr(x.val, 0)}</b><span style="font-size:11.5px;font-weight:600;color:${col}">${x.ret != null ? spct(x.ret) : '–'}</span></span></button>`; };
+  const block = list => lay === 'grid' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${list.map(tile).join('')}</div>` : `<section class="card" style="padding:2px 14px">${list.map(row).join('').replace('border-top:1px solid var(--line2)', 'border-top:0')}</section>`;
+  const showAll = V.ui.fall || grp !== 'none' || (V.ui.fq || '') || L2.length <= 8;
+  let body;
+  if (grp === 'none') body = block(showAll ? L2 : L2.slice(0, 8)) + (showAll ? '' : `<button data-a="ui" data-k="fall" data-v="1" style="border:0;background:none;color:var(--pri);font-weight:700;font-size:13px;padding:6px;cursor:pointer">Show all ${L2.length} ›</button>`);
+  else { const G = {}; for (const r of L2) { const k = grp === 'amc' ? r.amc.c : r.cat[0]; (G[k] = G[k] || {k, n: grp === 'amc' ? r.amc.n : r.cat[0], col: grp === 'amc' ? r.amc.col : r.cat[1], L: []}).L.push(r); }
+    body = Object.values(G).map(g => { g.v = g.L.reduce((s, r) => s + r.x.val, 0); g.i = g.L.reduce((s, r) => s + r.x.inv, 0); return g; }).sort((a, b) => b.v - a.v).map(g => `<div data-fgrp style="display:flex;flex-direction:column;gap:8px"><div class="row2" style="padding:6px 4px 0"><span style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.3px">${grp === 'amc' ? amcBadge(g.L[0].h, 24) : `<i style="width:10px;height:10px;border-radius:3px;background:${g.col}"></i>`}${esc(g.n.toUpperCase())} <span class="sub" style="font-weight:600">· ${g.L.length} ${g.L.length === 1 ? 'fund' : 'funds'}</span></span><span style="font-size:12px;font-weight:700">${inr(g.v, 0)} <span style="color:${g.v >= g.i ? 'var(--gain)' : 'var(--loss)'}">${g.i ? spct((g.v - g.i) / g.i * 100) : ''}</span></span></div>${block(g.L)}</div>`).join(''); }
+  const out = top + `<div class="wrap">${seg}${donutCard}${kp}${attH}${filt}${L2.length ? body : '<div class="empty"><b>No funds with this verdict</b></div>'}
+   <div style="display:flex;gap:8px;margin-top:4px"><button class="btn" data-a="go" data-v="addHolding" style="flex:1">${ic('plus', 'currentColor', 18)} Add fund</button>${S.fundClassicList ? '' : ''}</div>
+   <button data-a="fListClassic" style="border:0;background:none;color:var(--mute);font-size:12px;cursor:pointer;padding:6px">Show the classic list</button></div>` + navBar('holdings');
+  if (V.ui.fq) setTimeout(() => fundSearch(V.ui.fq), 0);
+  return out;
+}
+const _vHoldings113 = VIEWS.holdings;
+VIEWS.holdings = function () { if ((V.ui.tab || 'all') === 'mf' && !S.fListClassic) { try { return vFunds(); } catch (er) { console.log('vFunds', er); } } return _vHoldings113.apply(this, arguments); };
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="fGrp"],[data-a="fLay"],[data-a="fListClassic"]'); if (!el) return; e.stopPropagation();
+  const a = el.dataset.a; if (a === 'fGrp') S.fGrp = el.dataset.v; else if (a === 'fLay') S.fLay = (S.fLay || 'grid') === 'grid' ? 'list' : 'grid'; else { S.fListClassic = !S.fListClassic; toast(S.fListClassic ? 'Classic list on. Turn off in the list footer.' : 'New layout'); }
+  save(); render();
+}, true);
+/* in the classic list, a link back to the new layout */
+const _vHoldings113b = VIEWS.holdings;
+VIEWS.holdings = function () { const html = _vHoldings113b.apply(this, arguments); if ((V.ui.tab || 'all') === 'mf' && S.fListClassic) return html.replace(/(<\/div>)(<nav|\s*<nav)/, `<button data-a="fListClassic" style="border:0;background:none;color:var(--pri);font-size:12.5px;font-weight:600;cursor:pointer;padding:8px">Show the new layout</button>$1$2`); return html; };
 
 autoSnapshot();
 applyTheme();
