@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="161">
+<meta name="app-build" content="162">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4127,6 +4127,15 @@ VIEWS.jr = vJr;
 FEAT[0][1].push(['jr', 'chart', 'var(--pri2)', 'var(--pri)', 'Advice & accuracy']);
 /* mood banner on the Watchlist and the stocks tab of Top performers */
 for (const k of ['watch', 'best']) { const o = VIEWS[k]; VIEWS[k] = function () { const h = o.apply(this, arguments); if (k === 'best' && (V.ui.bt || 'f') !== 's') return h; const b = moodBanner(); return b ? h.replace('<div class="wrap">', '<div class="wrap">' + b) : h; }; }
+
+/* X-ray: if a fund has no holdings yet, check for newer research data straight away (at most every 10 minutes) */
+let XR_CHK = 0;
+const _vXray162 = VIEWS.xray;
+VIEWS.xray = function () {
+  const h = _vXray162.apply(this, arguments);
+  if (/No holdings data yet/.test(h) && Date.now() - XR_CHK > 600e3) { XR_CHK = Date.now(); setTimeout(() => engRefresh(true), 0); }
+  return h;
+};
 
 autoSnapshot();
 applyTheme();
