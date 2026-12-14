@@ -1652,6 +1652,10 @@ def main():
                     base = re.split(r'\s*-\s*(?=direct|regular|idcw|dividend|growth|cumulative)', name, flags=re.I)[0]
                     und = re.sub(r'\s*\b(FOF|fund of funds?)\b', ' ETF', base, flags=re.I).strip()
                     und_items = groww_holdings(und)
+                    if not und_items or len(und_items) <= 2:  # Groww often lists ETFs without the fund house name
+                        amc = re.sub(r'\s*mutual fund\s*$', '', meta.get('fund_house', ''), flags=re.I).strip()
+                        if amc and und.lower().startswith(amc.lower()):
+                            und_items = groww_holdings(und[len(amc):].strip())
                     if und_items and len(und_items) > 2:
                         items, src = und_items, 'Groww, via ' + und
                 if not items and code in mine and (not hc or NOW.timestamp() - hc.get('t', 0) > 25 * 86400):
