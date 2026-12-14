@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="162">
+<meta name="app-build" content="163">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3843,8 +3843,9 @@ let verdictFull = function (h) {
   const sc = Math.round(0.45 * Q + 0.40 * T + 0.15 * A);
   // 4. where the price sits
   const px = sr.px, b = sr.band, dR = sr.r1 ? (sr.r1 / px - 1) * 100 : null, dS = sr.s1 ? (px / sr.s1 - 1) * 100 : null;
-  const atHigh = !sr.r1 && px >= sr.hi52 * (1 - b / 100); let atTop = atHigh || (dR != null && dR <= b), atSup = dS != null && dS <= b;
-  if (atTop && atSup && !atHigh) { if (dS <= dR) atTop = false; else atSup = false; } // squeezed: the nearer level decides
+  let atHigh = !sr.r1 && px >= sr.hi52 * (1 - b / 100); let atTop = atHigh || (dR != null && dR <= b), atSup = dS != null && dS <= b;
+  const dTop = atHigh ? (sr.hi52 / px - 1) * 100 : dR;
+  if (atTop && atSup) { if (dS <= dTop) atTop = false; else atSup = false; } // squeezed between two levels: the nearer one decides
   const over = sr.rsi > 72 || (sr.d50 && px / sr.d50 - 1 > 0.12), broke = sr.d200 && px < sr.d200 * 0.97;
   const breakout = atHigh && T0 && T0.volVs20d >= 1.5;
   let v; if (sc < 35) v = 'Sell'; else if (sc >= 65) v = atTop || over ? 'Buy on dip' : atSup ? 'Buy' : 'Accumulate';
@@ -3855,9 +3856,10 @@ let verdictFull = function (h) {
   const buyLo = sr.s1, buyHi = sr.s1 ? Math.min(sr.s1 * (1 + b / 100), sr.r1 ? sr.s1 + (sr.r1 - sr.s1) * 0.5 : Infinity) : null, stop = sr.s1 ? sr.s1 * (1 - b / 100) : sr.d200 ? sr.d200 * 0.97 : null;
   const pos = atTop ? (atHigh ? 'at its 52-week high' : 'near resistance ' + inr(sr.r1, 0)) : atSup ? 'at support ' + inr(sr.s1, 0) : 'between support ' + (sr.s1 ? inr(sr.s1, 0) : '–') + ' and resistance ' + (sr.r1 ? inr(sr.r1, 0) : '–');
   const qual = sc >= 65 ? 'Strong stock' : sc >= 50 ? 'Average stock' : 'Weak stock';
+  const inZone = buyLo && px >= buyLo && px <= buyHi;
   let why = `${qual} (score ${sc}/100); price is ${pos}.`;
   if (v === 'Buy on dip') why += breakout ? ` It is breaking out on ${T0.volVs20d}× normal volume: buy only if it holds above ${inr(sr.hi52 * 0.99, 0)} for 2–3 days, otherwise wait for ${buyLo ? inr(buyLo, 0) + '–' + inr(buyHi, 0) : 'a pullback'}.` : over && !atTop ? ' It has run up too fast (overbought). Wait for a pullback' + (buyLo ? ' to ' + inr(buyLo, 0) + '–' + inr(buyHi, 0) : '') + '.' : ' Don\'t buy at the top: wait for ' + (buyLo ? inr(buyLo, 0) + '–' + inr(buyHi, 0) : 'a pullback') + '.';
-  else if (v === 'Buy') why += ' Good place to buy, with a stop loss just below support.';
+  else if (v === 'Buy') why += (breakout ? ` It is also breaking out on ${T0.volVs20d}× normal volume.` : '') + ' Good place to buy, with a stop loss just below support.';
   else if (v === 'Accumulate') why += ' You can buy a little; better prices near support.';
   else if (v === 'Reduce') why += ' Weak stock near the top of its range: consider booking some profit.';
   else if (v === 'Sell') why += broke ? ' Price is below its 200-day average and the business scores are weak.' : ' Business and trend are both weak.';
@@ -4135,6 +4137,47 @@ VIEWS.xray = function () {
   const h = _vXray162.apply(this, arguments);
   if (/No holdings data yet/.test(h) && Date.now() - XR_CHK > 600e3) { XR_CHK = Date.now(); setTimeout(() => engRefresh(true), 0); }
   return h;
+};
+
+/* ---- v1.11 stock header: one verdict, where the price sits, quick returns, actions ---- */
+function stockHero(h, V2) {
+  const px = h.price != null ? h.price : V2 && V2.px, ch = h.prevClose && px ? (px / h.prevClose - 1) * 100 : null, chAbs = h.prevClose && px ? px - h.prevClose : null;
+  const ser = priceSeries(h), rk = riskStats(ser), hi = h.hi52 || rk.hi || (V2 && V2.hi52), lo = h.lo52 || rk.lo;
+  const [vc] = V2 ? VD_COL(V2.v) : ['#fff'];
+  const P = ser.pts.slice(-63); let spark = '';
+  if (P.length > 5) { const vs = P.map(q => q[1]), mn = Math.min(...vs), mx = Math.max(...vs), W = 120, H = 36;
+    spark = `<svg viewBox="0 0 ${W} ${H}" width="120" height="36" style="display:block"><path d="${P.map((q, i) => (i ? 'L' : 'M') + (i / (P.length - 1) * W).toFixed(1) + ' ' + (H - 3 - (q[1] - mn) / Math.max(1e-9, mx - mn) * (H - 6)).toFixed(1)).join(' ')}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" opacity=".9"/></svg>`; }
+  let bar = '';
+  if (hi && lo && hi > lo && px) {
+    const X = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+    const zone = V2 && V2.buyLo ? `<span style="position:absolute;left:${X(V2.buyLo)}%;width:${Math.max(1.5, X(V2.buyHi) - X(V2.buyLo))}%;top:0;bottom:0;background:#34D399;opacity:.85;border-radius:4px"></span>` : '';
+    const tick = (v, c) => v && v >= lo && v <= hi ? `<span style="position:absolute;left:calc(${X(v)}% - 1px);top:-4px;bottom:-4px;width:2px;background:${c};border-radius:1px"></span>` : '';
+    bar = `<div><div style="display:flex;justify-content:space-between;font-size:11px;opacity:.85"><span>52W low ${inr(lo, 0)}</span><span>52W high ${inr(hi, 0)}</span></div>
+      <div style="height:8px;border-radius:4px;background:rgba(255,255,255,.22);position:relative;margin:7px 0 5px">${zone}${tick(V2 && V2.stop, '#FCA5A5')}${tick(V2 && V2.r1, '#FCA5A5')}
+       <span style="position:absolute;left:calc(${X(px)}% - 8px);top:-5px;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid ${vc};box-shadow:0 1px 4px rgba(0,0,0,.3)"></span></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;opacity:.95">${V2 && V2.buyLo ? `<span><span style="color:#34D399">■</span> Buy zone ${inr(V2.buyLo, 0)}–${inr(V2.buyHi, 0)}</span>` : ''}${V2 && V2.stop ? `<span><span style="color:#FCA5A5">┃</span> Stop ${inr(V2.stop, 0)}</span>` : ''}${V2 && V2.r1 ? `<span><span style="color:#FCA5A5">┃</span> Resistance ${inr(V2.r1, 0)}</span>` : ''}</div></div>`;
+  }
+  const rets = [['1W', 7], ['1M', 30], ['3M', 91], ['1Y', 365]].map(([l, d]) => [l, retOver(ser, d)]).filter(x => x[1] != null);
+  const inW = (S.watch || []).some(w => w.id === h.id || w.sym === h.sym), held = S.holdings.some(x => x.sym === h.sym && calcHolding(x).active);
+  const btn = (a, p, label) => `<button data-a="${a}" data-p="${esc(p)}" style="flex:1;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;font-weight:700;font-size:13px;cursor:pointer">${label}</button>`;
+  return `<section style="background:linear-gradient(145deg,#1E3A8A,#3B6FD8);color:#fff;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 24px rgba(30,58,138,.25)">
+   <div class="row2" style="align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:12px;opacity:.85">Price${h.navDate ? ' · ' + fd(h.navDate) : ''}</div>
+     <div style="font-size:30px;font-weight:800;line-height:1.15">${px != null ? inr(px, 2) : '–'}</div>
+     ${ch != null ? `<div style="font-size:13px;font-weight:700;color:${ch >= 0 ? '#86EFAC' : '#FCA5A5'}">${ch >= 0 ? '▲ +' : '▼ '}${inr(Math.abs(chAbs), 2).replace('₹', '₹')} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%) today</div>` : ''}</div>
+    <div style="text-align:right;flex:none">${V2 ? `<div style="font-size:11.5px;opacity:.85">Verdict</div><span style="display:inline-block;background:#fff;color:${vc};font-weight:800;font-size:15px;padding:5px 12px;border-radius:999px;margin-top:2px">${esc(V2.v)}</span><div style="font-size:11.5px;opacity:.9;margin-top:4px">score ${V2.sc}/100</div>` : ''}${spark ? `<div style="margin-top:6px">${spark}</div>` : ''}</div></div>
+   ${bar}
+   ${rets.length ? `<div style="display:grid;grid-template-columns:repeat(${rets.length},1fr);gap:6px">${rets.map(([l, v]) => `<div style="background:rgba(255,255,255,.12);border-radius:10px;padding:6px 4px;text-align:center"><div style="font-size:10.5px;opacity:.8">${l}</div><b style="font-size:13px;color:${v >= 0 ? '#86EFAC' : '#FCA5A5'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}%</b></div>`).join('')}</div>` : ''}
+   <div style="display:flex;gap:8px">${inW ? btn('wlDel', (S.watch.find(w => w.id === h.id || w.sym === h.sym) || {}).id || h.id, '★ Watching') : btn('wlAddItem', h.id, '☆ Watch')}${btn('mkBuy', h.id, held ? '+ Buy more' : '+ Add to portfolio')}</div></section>`;
+}
+const _vMkt111 = VIEWS.mkt;
+VIEWS.mkt = function () {
+  const html = _vMkt111.apply(this, arguments), h = mkFind(V.p); if (!h || !h.sym) return html;
+  let V2 = null; try { V2 = verdictFull(h); } catch (e) { }
+  const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); if (!w) return html;
+  const old = [...w.children].find(el => el.tagName === 'SECTION' && /linear-gradient/.test(el.getAttribute('style') || '')); if (!old) return html;
+  old.outerHTML = stockHero(h, V2);
+  w.querySelectorAll('h2').forEach(x => { if (/^Why the signal is/.test(x.textContent)) x.textContent = 'Short-term price signal: ' + x.textContent.replace(/^Why the signal is\s*/, ''); });
+  return d.innerHTML;
 };
 
 autoSnapshot();
