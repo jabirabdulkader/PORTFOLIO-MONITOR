@@ -1647,6 +1647,13 @@ def main():
                 items, src = manual_holdings(code), 'your file'
                 if not items:
                     items, src = groww_holdings(name), 'Groww'
+                # a fund of funds (e.g. Bharat 22 FOF) only holds one ETF: look through to that ETF's shares
+                if (not items or len(items) <= 2) and re.search(r'\bFOF\b|fund of funds?', name, re.I):
+                    base = re.split(r'\s*-\s*(?=direct|regular|idcw|dividend|growth|cumulative)', name, flags=re.I)[0]
+                    und = re.sub(r'\s*\b(FOF|fund of funds?)\b', ' ETF', base, flags=re.I).strip()
+                    und_items = groww_holdings(und)
+                    if und_items and len(und_items) > 2:
+                        items, src = und_items, 'Groww, via ' + und
                 if not items and code in mine and (not hc or NOW.timestamp() - hc.get('t', 0) > 25 * 86400):
                     items, src = ai_holdings(name), 'AI search'
                 if items:
