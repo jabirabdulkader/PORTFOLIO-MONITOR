@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="168">
+<meta name="app-build" content="169">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4753,7 +4753,7 @@ featGrid = function () {
     <span style="width:52px;height:52px;border-radius:17px;${grd(v)};display:flex;align-items:center;justify-content:center;position:relative">${ic(icn, '#fff', 23)}${edit ? `<b style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:${on ? '#10B981' : 'var(--line3)'};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)">${on ? '✓' : '+'}</b>` : b && /^\d+$/.test(b) ? `<b style="position:absolute;top:-6px;right:-8px;background:#EF4444;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:9px;border:2px solid var(--card)">${b}</b>` : ''}</span>
     <span style="font-size:11.5px;font-weight:700;line-height:1.25;text-align:center;margin-top:7px">${esc(l)}</span>${!edit ? `<span style="font-size:10px;color:var(--mute);margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(featSub(v))}</span>` : ''}</button>`; };
   const list = edit ? all : sel.map(v => all.find(x => x[0] === v));
-  return `<section class="card" style="padding:12px 14px 16px"><div class="row2" style="margin-bottom:12px"><h2 style="font-size:16px">Shortcuts</h2><button data-a="ui" data-k="scEdit" data-v="${edit ? '' : '1'}" style="border:0;background:none;color:var(--pri);font-weight:700;font-size:12.5px;cursor:pointer">${edit ? 'Done' : 'Edit'}</button></div>
+  return `<section data-pin="3" class="card" style="padding:12px 14px 16px"><div class="row2" style="margin-bottom:12px"><h2 style="font-size:16px">Shortcuts</h2><button data-a="ui" data-k="scEdit" data-v="${edit ? '' : '1'}" style="border:0;background:none;color:var(--pri);font-weight:700;font-size:12.5px;cursor:pointer">${edit ? 'Done' : 'Edit'}</button></div>
    ${edit ? '<div class="sub" style="font-size:12px;margin:-4px 0 12px">Tap to add or remove. Up to 8.</div>' : ''}<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px 4px">${list.map(x => tile(x, sel.includes(x[0]))).join('')}</div></section>`;
 };
 function homeTodo() {
@@ -4763,13 +4763,13 @@ function homeTodo() {
   try { for (const r of verdictsAll()) if (r.g === 'Switch') T.push(['#EF4444', 'var(--lossbg)', r.v, r.h.short || r.h.name, (r.x.ret != null ? spct(r.x.ret) + ' · ' : '') + 'see the verdict', 'holding', r.h.id]); } catch (e) { }
   try { const lim = addD(todayIso, 7); for (const ev of allEvents().filter(e => e.d >= todayIso && e.d <= lim && !/\bSIP\b/.test((e.t || e.title || '') + ' ' + (e.sub || e.n || '') + ' ' + (e.k || e.type || ''))).slice(0, 2)) T.push(['#EC4899', 'rgba(236,72,153,.13)', ev.d === todayIso ? 'Today' : fdShort(ev.d), ev.t || ev.title || 'Event', ev.sub || ev.n || '', 'events', '']); } catch (e) { }
   if (!T.length) return '';
-  return `<div class="row2" style="padding:2px 4px 0"><b style="font-size:15.5px">To-do today</b><span class="sub" style="font-size:12px">${T.length}</span></div>
-   <div style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px">${T.slice(0, 8).map(t => `<button data-a="go" data-v="${t[5]}" data-p="${esc(t[6])}" style="flex:none;width:224px;text-align:left;border:0;border-radius:16px;padding:11px 13px;background:${t[1]};cursor:pointer;color:var(--ink);font-size:12.5px;line-height:1.4"><b style="color:${t[0]}">${esc(t[2])}</b> · <b>${esc(String(t[3]).slice(0, 34))}</b><div class="sub" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t[4])}</div></button>`).join('')}</div>`;
+  return `<div data-pin="2" style="display:flex;flex-direction:column;gap:10px"><div class="row2" style="padding:2px 4px 0"><b style="font-size:15.5px">To-do today</b><span class="sub" style="font-size:12px">${T.length}</span></div>
+   <div style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px">${T.slice(0, 8).map(t => `<button data-a="go" data-v="${t[5]}" data-p="${esc(t[6])}" style="flex:none;width:224px;text-align:left;border:0;border-radius:16px;padding:11px 13px;background:${t[1]};cursor:pointer;color:var(--ink);font-size:12.5px;line-height:1.4"><b style="color:${t[0]}">${esc(t[2])}</b> · <b>${esc(String(t[3]).slice(0, 34))}</b><div class="sub" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t[4])}</div></button>`).join('')}</div></div>`;
 }
 function homeMood() {
   const m = (ENG && ENG.mood) || localMood(); if (!m) return '';
   const c = m.lvl === 'Strong' ? ['#10B981', 'var(--pri2)'] : m.lvl === 'Weak' ? ['#EF4444', 'var(--lossbg)'] : ['#F59E0B', 'var(--warnbg)'];
-  return `<button data-a="tab" data-v="invest" class="card" style="width:100%;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center;padding:11px 14px;color:var(--ink)"><span style="width:40px;height:40px;border-radius:12px;background:${c[1]};display:flex;align-items:center;justify-content:center;flex:none;color:${c[0]};font-weight:800;font-size:18px">${m.lvl === 'Strong' ? '▲' : m.lvl === 'Weak' ? '▼' : '≋'}</span>
+  return `<button data-pin="1" data-a="tab" data-v="invest" class="card" style="width:100%;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center;padding:11px 14px;color:var(--ink)"><span style="width:40px;height:40px;border-radius:12px;background:${c[1]};display:flex;align-items:center;justify-content:center;flex:none;color:${c[0]};font-weight:800;font-size:18px">${m.lvl === 'Strong' ? '▲' : m.lvl === 'Weak' ? '▼' : '≋'}</span>
    <span style="flex:1;min-width:0"><b style="font-size:14px;display:block">Market: ${esc(m.lvl)}</b><span class="sub" style="font-size:12px">Nifty ${Number(m.px).toLocaleString('en-IN', {maximumFractionDigits: 0})} · ${m.lvl === 'Weak' ? 'buy in parts, tight stops' : m.lvl === 'Strong' ? 'add on dips' : 'buy in parts'}</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
 }
 const _vHome115 = VIEWS.home;
@@ -4795,6 +4795,17 @@ document.addEventListener('click', e => {
   if (a === 'sipDone') { try { recordSip(el.dataset.p); } catch (er) { } save(); render(); return toast('SIP recorded'); }
   if (a === 'checkUpdate') { const b = [...document.querySelectorAll('button')].find(x => /check for update/i.test(x.textContent)); if (b) b.click(); else toast('Open the update section below'); }
 }, true);
+
+/* v1.15b: 5-button bar fills the width; Market mood, To-do and Shortcuts stay right under the net worth card */
+document.head.insertAdjacentHTML('beforeend', '<style>.nav{grid-template-columns:repeat(5,1fr)!important}</style>');
+const _homeLayoutApply115 = homeLayoutApply;
+homeLayoutApply = function () {
+  try { _homeLayoutApply115.apply(this, arguments); } catch (e) { }
+  if (V.view !== 'home') return;
+  const w = document.querySelector('#app > .wrap'); if (!w || !w.firstElementChild) return;
+  const hero = [...w.children].find(el => !el.dataset.pin && /Net worth/.test(el.textContent.slice(0, 120))) || w.firstElementChild;
+  let after = hero; for (const k of ['1', '2', '3']) { const el = w.querySelector(':scope > [data-pin="' + k + '"]'); if (el) { el.style.display = ''; after.after(el); after = el; } }
+};
 
 autoSnapshot();
 applyTheme();
