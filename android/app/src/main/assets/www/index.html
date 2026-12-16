@@ -4782,6 +4782,7 @@ VIEWS.home = vHome = function () {
   const wl = [...w.children].find(el => /^\s*★?\s*Watchlist/.test(el.textContent));
   if (sc && wl && wl.compareDocumentPosition(sc) & Node.DOCUMENT_POSITION_FOLLOWING) wl.before(sc);
   d.querySelectorAll('[data-v="homeEdit"]').forEach(el => { if (!el.closest('section') || !/Shortcuts/.test((el.closest('section').querySelector('h2') || {}).textContent || '')) el.remove(); });
+  w.insertAdjacentHTML('beforeend', '<i data-a="go" data-v="homeEdit" hidden style="display:none"></i>');
   return d.innerHTML;
 };
 document.addEventListener('click', e => {
