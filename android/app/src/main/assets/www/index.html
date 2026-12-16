@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="169">
+<meta name="app-build" content="170">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4805,6 +4805,24 @@ homeLayoutApply = function () {
   const w = document.querySelector('#app > .wrap'); if (!w || !w.firstElementChild) return;
   const hero = [...w.children].find(el => !el.dataset.pin && /Net worth/.test(el.textContent.slice(0, 120))) || w.firstElementChild;
   let after = hero; for (const k of ['1', '2', '3']) { const el = w.querySelector(':scope > [data-pin="' + k + '"]'); if (el) { el.style.display = ''; after.after(el); after = el; } }
+};
+
+/* v1.16: gold and silver funds count towards the Gold target in targets, rebalancing and suggestions */
+const isGoldFund = h => h.cls === 'Mutual Funds' && /\b(gold|silver|precious metal)/i.test(h.name + ' ' + (h.cat || ''));
+const _rebalance116 = rebalance;
+rebalance = function (A, newMoney) {
+  try {
+    const gk = Object.keys(A.byClass).find(k => /^gold\b/i.test(k)), mf = A.byClass['Mutual Funds'];
+    const G = A.act.filter(x => isGoldFund(x.h));
+    if (gk && mf && G.length) {
+      const v = G.reduce((s, x) => s + x.val, 0), iv = G.reduce((s, x) => s + x.inv, 0), B = {};
+      for (const [k, c] of Object.entries(A.byClass)) B[k] = Object.assign({}, c);
+      B['Mutual Funds'].val -= v; B['Mutual Funds'].inv -= iv; B['Mutual Funds'].n -= G.length;
+      B[gk].val += v; B[gk].inv += iv; B[gk].n += G.length; B[gk].viaFunds = v;
+      A = Object.assign({}, A, {byClass: B});
+    }
+  } catch (e) { }
+  return _rebalance116(A, newMoney);
 };
 
 autoSnapshot();
