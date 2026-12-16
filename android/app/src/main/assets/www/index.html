@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="167">
+<meta name="app-build" content="168">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3591,7 +3591,7 @@ VIEWS.home = vHome = function () {
 
 /* ---- v1.7 Clean Home: only net worth + All features; other cards move to their own screens ---- */
 const HOME_MOVE = {holdings: ['Prices auto-update', 'Top performers'], reports: ['My XIRR'], advisor: ['Rebalance check', 'Allocation vs target'], events: ['Next 7 days', 'Upcoming maturity']};
-const HOME_KEEP = ['All features', 'Watchlist', 'Jabir Abdulkader'];
+const HOME_KEEP = ['All features', 'Shortcuts', 'Watchlist', 'Jabir Abdulkader'];
 let HOME_SEC_CACHE = null;
 function homeSecs() { // render the full Home once and keep its sections, so other screens can show them
   if (HOME_SEC_CACHE && HOME_SEC_CACHE.t === RENDER_N) return HOME_SEC_CACHE.m;
@@ -4639,6 +4639,161 @@ VIEWS.home = vHome = function () {
     if (!hd.querySelector('[data-v="notif"]')) hd.insertAdjacentHTML('beforeend', `<div style="display:flex;gap:8px"><button data-a="go" data-v="watch" aria-label="Search" style="width:40px;height:40px;border-radius:13px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button><button data-a="go" data-v="notif" aria-label="Alerts" style="width:40px;height:40px;border-radius:13px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative">${ic('bell', 'var(--ink)', 19)}${n ? '<b style="position:absolute;top:7px;right:8px;width:8px;height:8px;border-radius:50%;background:#EF4444"></b>' : ''}</button></div>`); }
   return d.innerHTML;
 };
+
+/* ======================= v1.15 App organised in 5 tabs: Home · Portfolio · Invest · Plan · Settings ======================= */
+ICON.gear = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
+const NAV_MAP = {home: 'home', holdings: 'holdings', activity: 'holdings', reports: 'holdings', loans: 'holdings', income: 'holdings', invest: 'invest', ai: 'invest', planhub: 'planhub', plan: 'planhub', more: 'more', settings: 'more'};
+navBar = function (tab) {
+  const on = NAV_MAP[tab] || tab, t = [['home', 'Home', 'home'], ['holdings', 'Portfolio', 'pie'], ['invest', 'Invest', 'spark'], ['planhub', 'Plan', 'target'], ['more', 'Settings', 'gear']];
+  return `<nav class="nav" aria-label="Main">${t.map(x => `<button data-a="tab" data-v="${x[0]}" class="${on === x[0] ? 'on' : ''}">${ic(x[2])}${x[1]}</button>`).join('')}</nav>`;
+};
+const innerWrap = html => { const d = document.createElement('div'); d.innerHTML = html; const w = d.querySelector('.wrap'); return w ? w.innerHTML : ''; };
+const grd = v => { const c = FEAT_COL[v] || ['#94A3B8', '#475569']; return `background:linear-gradient(145deg,${c[0]},${c[1]})`; };
+function linkRow(v, icn, title, sub, right, act) {
+  return `<button data-a="${act || 'feat'}" data-v="${v}" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 0;border:0;border-top:1px solid var(--line2);background:none;text-align:left;cursor:pointer;color:var(--ink)">
+   <span style="width:40px;height:40px;border-radius:13px;${grd(v)};display:flex;align-items:center;justify-content:center;flex:none">${ic(icn, '#fff', 20)}</span>
+   <span style="flex:1;min-width:0"><b style="display:block;font-size:14.5px">${title}</b><span class="sub" style="font-size:12px">${sub || ''}</span></span>${right != null ? right : ic('chev', 'var(--mute)', 18)}</button>`;
+}
+const listCard = rows => `<section class="card" style="padding:2px 14px">${rows.join('').replace('border-top:1px solid var(--line2)', 'border-top:0')}</section>`;
+const secHead = t => `<div style="font-size:11.5px;font-weight:800;letter-spacing:.06em;color:var(--mute);margin:6px 4px -4px">${t}</div>`;
+/* verdicts for every holding, cached until data changes */
+const VC_CACHE = {};
+function verdictsAll() {
+  const key = (S.changedAt || 0) + '|' + (ENG && ENG.at || '') + '|' + (S.pricesAt || 0) + '|' + S.holdings.length;
+  if (VC_CACHE.k === key) return VC_CACHE.v;
+  const A = calcAll(), out = [];
+  for (const x of A.act) { const h = x.h; let v = null, F = null;
+    if (h.cls === 'Mutual Funds') { try { F = fundCalc(h); v = F.v; FD[h.id] = {v: F.v, sc: F.sc}; } catch (e) { } }
+    else if (h.cls === 'Stocks' || h.cls === 'Global Stocks') { try { const q = verdictFull(h); v = q ? q.v : null; } catch (e) { } }
+    out.push({x, h, v, F, g: vGroup(v)}); }
+  VC_CACHE.k = key; VC_CACHE.v = out; return out;
+}
+/* ---------- Portfolio tab ---------- */
+const _vHold115 = VIEWS.holdings;
+VIEWS.holdings = vHoldings = function () {
+  const seg = V.pseg || 'hold', A = calcAll(), nL = (S.loans || []).filter(l => !l.closed).length;
+  const segs = [['hold', 'Holdings'], ['ana', 'Analysis'], ['tx', 'Transactions'], ['loans', 'Loans' + (nL ? ' ' + nL : '')]];
+  let body = '';
+  try {
+    if (seg === 'hold') body = innerWrap(_vHold115());
+    else if (seg === 'ana') body = listCard([linkRow('xray', 'layers', 'Portfolio X-ray', 'Every stock you own through your funds'), linkRow('income', 'coin', 'Income & P&amp;L', featSub('income'))]) + innerWrap(VIEWS.reports());
+    else if (seg === 'tx') body = innerWrap(VIEWS.activity());
+    else body = innerWrap(VIEWS.loans());
+  } catch (e) { console.log('portfolio', e); body = '<div class="empty">Could not open this section.</div>'; }
+  const top = header('Portfolio', A.act.length + ' holdings · ' + lakh(A.val), `<div style="display:flex;gap:8px"><button class="btn sm sec" data-a="feat" data-v="cas" aria-label="Import CAS" style="padding:0 11px">${ic('upload', 'currentColor', 18)}</button><button class="btn sm sec" data-a="go" data-v="${seg === 'loans' ? 'addLoan' : 'addHolding'}" style="display:flex;align-items:center;gap:6px">${ic('plus', 'currentColor', 18)}New</button></div>`);
+  const sg = `<div class="seg" style="grid-template-columns:repeat(4,1fr);position:sticky;top:0;z-index:5">${segs.map(s => `<button data-a="pseg" data-v="${s[0]}" class="${seg === s[0] ? 'on' : ''}">${s[1]}</button>`).join('')}</div>`;
+  return top + `<div class="wrap">${sg}${body}</div>` + (seg === 'tx' || seg === 'hold' ? fab() : '') + navBar('holdings');
+};
+/* keep the old screens' tab highlight inside Portfolio */
+/* ---------- Invest tab ---------- */
+VIEWS.invest = function () {
+  const m = (ENG && ENG.mood) || localMood(), R = verdictsAll(), cnt = k => R.filter(r => r.g === k).length, nv = R.filter(r => r.v).length;
+  const col = !m ? ['var(--mute)', 'var(--line2)'] : m.lvl === 'Strong' ? ['#10B981', 'var(--pri2)'] : m.lvl === 'Weak' ? ['#EF4444', 'var(--lossbg)'] : ['#F59E0B', 'var(--warnbg)'];
+  const ang = m ? (m.lvl === 'Strong' ? 150 : m.lvl === 'Weak' ? 35 : 90) : 0, rad = a => a * Math.PI / 180, ex = 60 - 48 * Math.cos(rad(ang)), ey = 58 - 48 * Math.sin(rad(ang));
+  const mood = `<section class="card" data-a="go" data-v="mkt" style="cursor:pointer;display:flex;gap:14px;align-items:center;background:radial-gradient(120% 100% at 100% 0%,${col[1]},transparent 70%),var(--card)">
+   <svg width="92" height="56" viewBox="0 0 120 66" style="flex:none"><path d="M12 58 A48 48 0 0 1 108 58" fill="none" stroke="var(--line2)" stroke-width="12" stroke-linecap="round"/>${m ? `<path d="M12 58 A48 48 0 0 1 ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="${col[0]}" stroke-width="12" stroke-linecap="round"/>` : ''}</svg>
+   <div style="flex:1;min-width:0"><div class="sub" style="font-size:11px;font-weight:700;letter-spacing:.05em">MARKET MOOD</div><b style="font-size:19px;color:${col[0]}">${m ? esc(m.lvl) : 'Loading'}</b><div class="sub" style="font-size:12px">${m ? `Nifty ${Number(m.px).toLocaleString('en-IN', {maximumFractionDigits: 0})} · ${m.lvl === 'Weak' ? 'buy in parts, keep stops tight' : m.lvl === 'Strong' ? 'good time to add on dips' : 'buy in parts, not all at once'}` : 'Open Research engine to refresh'}</div></div></section>`;
+  const vb = (k, l, c, bg) => `<button data-a="invV" data-v="${k}" style="flex:1;border:0;border-radius:13px;padding:9px 0;background:${bg};color:${c};cursor:pointer;text-align:center"><b style="font-size:19px;display:block">${cnt(k)}</b><span style="font-size:11px;font-weight:700">${l}</span></button>`;
+  const verd = `<section class="card" style="padding:12px 14px"><div class="row2" style="margin-bottom:10px"><b style="font-size:15px">Your verdicts</b><span class="sub" style="font-size:12px">${nv} of ${R.length} holdings</span></div>
+   <div style="display:flex;gap:6px">${vb('Add', 'Add / Buy', '#10B981', 'var(--pri2)')}${vb('Hold', 'Hold', '#0B8F6F', 'var(--pri2)')}${vb('Watch', 'Watch', '#D97706', 'var(--warnbg)')}${vb('Switch', 'Switch / Sell', '#EF4444', 'var(--lossbg)')}</div></section>`;
+  const nfoN = (() => { try { return nfoList().filter(x => x.st === 'open').length; } catch (e) { return 0; } })();
+  const rows = listCard([linkRow('ai', 'spark', 'Ask for advice', 'Buy, sell or hold any stock or fund'), linkRow('best', 'trophy', 'Top performers', 'Best funds and stocks right now'),
+    linkRow('nfo', 'nfo', 'New fund offers', nfoN ? nfoN + ' open now' : 'None open now', nfoN ? `<span style="background:#EF4444;color:#fff;font-size:11px;font-weight:800;padding:2px 8px;border-radius:9px">${nfoN}</span>` : null),
+    linkRow('advisor', 'compass', 'Rebalance advisor', featSub('advisor')), linkRow('jr', 'chart', 'Advice &amp; accuracy', 'How past calls performed')]);
+  const O = (ENG && ENG.opp || []).slice(0, 4);
+  const opp = O.length ? `<section class="card" style="padding:12px 14px"><div class="row2" style="margin-bottom:2px"><b style="font-size:15px">Buy zone today</b><span class="sub" style="font-size:12px">strong stocks at support</span></div>
+   ${O.map((o, i) => `<div data-a="idea" data-v="s" data-p="${esc(o.s)}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;${i ? 'border-top:1px solid var(--line2)' : ''}"><div style="min-width:0"><b style="font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.n)}</b><span class="sub" style="font-size:11.5px">₹${Number(o.px).toLocaleString('en-IN', {maximumFractionDigits: 1})} · support ₹${Number(o.s1).toLocaleString('en-IN', {maximumFractionDigits: 0})}</span></div><span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:9px;background:var(--pri2);color:#0B8F6F;white-space:nowrap">Score ${o.sc}</span></div>`).join('')}
+   <div class="sub" style="font-size:11px;margin-top:4px">From the research engine. A guide, not advice.</div></section>` : '';
+  return header('Invest', 'Advice and ideas', `<button class="btn sm sec" data-a="go" data-v="watch" style="display:flex;align-items:center;gap:6px">★ Watchlist</button>`) + `<div class="wrap">${mood}${verd}${rows}${opp}</div>` + navBar('invest');
+};
+/* ---------- Plan tab ---------- */
+VIEWS.planhub = function () {
+  const A = calcAll(), G = S.goals || [];
+  const ring = (pct, c) => { const R = 19, L = 2 * Math.PI * R; return `<svg width="50" height="50" viewBox="0 0 50 50" style="flex:none"><circle cx="25" cy="25" r="${R}" stroke="var(--line2)" stroke-width="6" fill="none"/><circle cx="25" cy="25" r="${R}" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${L.toFixed(1)}" stroke-dashoffset="${(L * (1 - Math.min(100, Math.max(0, pct)) / 100)).toFixed(1)}" transform="rotate(-90 25 25)"/><text x="25" y="29" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">${Math.round(pct)}%</text></svg>`; };
+  const goals = `<section class="card" style="padding:12px 14px"><div class="row2" style="margin-bottom:8px"><b style="font-size:15px">Goals</b><button data-a="go" data-v="plan" data-p="goal" style="border:0;background:none;color:var(--pri);font-weight:700;font-size:12.5px;cursor:pointer">${G.length ? 'All ' + G.length + ' ›' : '+ Add goal'}</button></div>
+   ${G.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${G.slice(0, 4).map((g, i) => { let c = {}; try { c = goalCalc(g, A); } catch (e) { } const col = ['#8B5CF6', '#F59E0B', '#10B981', '#3B82F6'][i % 4];
+      return `<div data-a="go" data-v="plan" data-p="goal" style="cursor:pointer;display:flex;gap:10px;align-items:center;min-width:0">${ring(c.pctNow || 0, col)}<div style="min-width:0;font-size:12px"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</b><span style="color:${c.on ? 'var(--gain)' : 'var(--warn)'}">${c.on ? 'On track' : c.pmt ? inr(c.pmt, 0) + '/mo short' : 'Behind'}</span></div></div>`; }).join('')}</div>`
+    : `<div class="sub" style="font-size:12.5px">Retirement, house, child's education: set a target and see if you are on track.</div>`}</section>`;
+  const L = sipList(), tot = S.holdings.filter(h => h.sip && h.sip.on).reduce((s, h) => s + (+h.sip.amt || 0), 0);
+  const days7 = [...Array(7)].map((_, i) => addD(todayIso, i)), W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const R = verdictsAll(), stopped = R.filter(r => r.F && r.F.stopped && /Add|Hold|Continue/.test(r.F.v));
+  const sips = `<section class="card" style="padding:12px 14px"><div class="row2" style="margin-bottom:10px"><b style="font-size:15px">SIPs</b><span class="sub" style="font-size:12px">${tot ? inr(tot, 0) + ' / month' : 'No SIPs set'}</span></div>
+   <div style="display:flex;gap:4px;margin-bottom:8px">${days7.map(d => { const has = L.some(x => x.n.d === d); return `<div style="flex:1;text-align:center;border-radius:10px;padding:6px 0;background:${has ? 'rgba(59,130,246,.16)' : 'var(--line2)'}"><div class="sub" style="font-size:9.5px">${W[pd(d).getDay()]}</div><b style="font-size:13px;color:${has ? '#3B82F6' : 'var(--ink)'}">${+d.slice(8)}</b></div>`; }).join('')}</div>
+   ${L.slice(0, 4).map(x => `<div class="row2" style="font-size:13px;padding:8px 0;border-top:1px solid var(--line2);gap:10px"><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(x.h.short || x.h.name)}</b> <span class="sub">· ${x.n.d === todayIso ? 'today' : fdShort(x.n.d)}</span></span><span style="display:flex;gap:8px;align-items:center;flex:none"><b>${inr(x.h.sip.amt, 0)}</b>${x.n.d <= todayIso ? `<button data-a="sipDone" data-p="${x.h.id}" class="chip" style="height:26px;font-size:11px">Done</button>` : ''}</span></div>`).join('')}
+   ${stopped.length ? `<button data-a="go" data-v="holding" data-p="${stopped[0].h.id}" style="width:100%;text-align:left;border:0;border-top:1px solid var(--line2);background:none;padding:9px 0 2px;color:var(--warn);font-size:12px;font-weight:600;cursor:pointer">${stopped.length === 1 ? (stopped[0].h.short || stopped[0].h.name) + ': SIP stopped, but it is a good fund · restart?' : stopped.length + ' stopped SIPs in good funds · restart?'}</button>` : ''}
+   <button data-a="go" data-v="plan" data-p="sip" style="width:100%;border:0;background:none;color:var(--pri);font-weight:700;font-size:12.5px;cursor:pointer;padding:8px 0 0">${L.length ? 'Manage SIPs ›' : 'Set up SIP reminders ›'}</button></section>`;
+  const nA = (S.alerts || []).filter(a => a.on !== false).length;
+  const rows = listCard([linkRow('events', 'cal', 'Events calendar', 'Results, dividends, EMIs' + (featBadge('events') ? ' · ' + featBadge('events') : '')), linkRow('notif', 'bell', 'Alerts', nA ? nA + ' active price alerts' : 'Set price and fall alerts'),
+    linkRow('mrep', 'file', 'Monthly report', MON[TODAY.getMonth()] + ' report · save as PDF'), linkRow('plan', 'target', 'Planning tools', 'Rebalancing, SIP reminders and more')]);
+  return header('Plan', 'Goals, SIPs and dates', `<button class="btn sm sec" data-a="go" data-v="plan" data-p="goal" style="display:flex;align-items:center;gap:6px">${ic('plus', 'currentColor', 18)}Goal</button>`) + `<div class="wrap">${goals}${sips}${rows}</div>` + navBar('planhub');
+};
+/* ---------- Settings tab ---------- */
+const _vMore115 = VIEWS.more;
+VIEWS.more = vMore = function () {
+  const h = _vMore115.apply(this, arguments), d = document.createElement('div'); d.innerHTML = h;
+  const t = d.querySelector('header.top h1'); if (t) t.textContent = 'Settings';
+  d.querySelectorAll('.wrap [data-v="plan"],.wrap [data-v="mrep"],.wrap [data-v="advisor"],.wrap [data-v="events"],.wrap [data-v="best"],.wrap [data-v="nfo"],.wrap [data-v="homeEdit"]').forEach(el => { if (el.tagName === 'BUTTON' && !el.closest('nav')) el.remove(); });
+  d.querySelectorAll('.wrap section').forEach(s => { if (!s.textContent.trim()) s.remove(); });
+  const w = d.querySelector('.wrap'); if (!w) return h;
+  const build = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+  const eng = featSub('engine');
+  const prof = `<section class="card" style="display:flex;gap:12px;align-items:center"><span style="width:50px;height:50px;border-radius:50%;background:linear-gradient(135deg,#10B981,#3B82F6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;flex:none">${esc(((S.name || 'Jabir')[0] || 'J').toUpperCase())}</span><span style="flex:1;min-width:0"><b style="font-size:15.5px;display:block">${esc(S.name || 'Jabir Abdulkader')}</b><span class="sub" style="font-size:12px">My Portfolio · app build ${esc(build)}</span></span><button class="btn sm sec" data-a="checkUpdate">Check update</button></section>`;
+  const data = secHead('DATA') + listCard([linkRow('cas', 'upload', 'Import CAS', 'Upload your CAS statement PDF'), linkRow('engine', 'radar', 'Research engine', eng), linkRow('bk', 'mail', 'Backup &amp; restore', 'Google Drive and email backup below', null, 'scrollBk')]);
+  const pref = secHead('PREFERENCES') + listCard([linkRow('settings', 'grid', 'Allocation targets', 'Your target mix of funds, stocks and FD'), linkRow('homeEdit', 'grid', 'Customise Home', 'Show, hide and reorder sections', null, 'go')]);
+  w.insertAdjacentHTML('afterbegin', prof + data + pref + secHead('MORE SETTINGS'));
+  return d.innerHTML;
+};
+/* ---------- Home: shortcuts, market mood and to-do ---------- */
+const SC_DEF = ['holdings', 'best', 'nfo', 'plan'];
+const FEAT_ALL = () => FEAT.flatMap(g => g[1]).filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
+featGrid = function () {
+  if (S.featHome === false) return '';
+  const all = FEAT_ALL(), sel = (S.shortcuts && S.shortcuts.length ? S.shortcuts : SC_DEF).filter(v => all.some(x => x[0] === v)), edit = V.ui.scEdit;
+  const tile = ([v, icn, , , l], on) => { const b = featBadge(v); return `<button data-a="${edit ? 'scTog' : v === 'homeEdit' ? 'go' : 'feat'}" data-v="${v}" style="background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;cursor:pointer;position:relative;min-width:0;color:var(--ink);${edit && !on ? 'opacity:.45' : ''}">
+    <span style="width:52px;height:52px;border-radius:17px;${grd(v)};display:flex;align-items:center;justify-content:center;position:relative">${ic(icn, '#fff', 23)}${edit ? `<b style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:${on ? '#10B981' : 'var(--line3)'};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)">${on ? '✓' : '+'}</b>` : b && /^\d+$/.test(b) ? `<b style="position:absolute;top:-6px;right:-8px;background:#EF4444;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:9px;border:2px solid var(--card)">${b}</b>` : ''}</span>
+    <span style="font-size:11.5px;font-weight:700;line-height:1.25;text-align:center;margin-top:7px">${esc(l)}</span>${!edit ? `<span style="font-size:10px;color:var(--mute);margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(featSub(v))}</span>` : ''}</button>`; };
+  const list = edit ? all : sel.map(v => all.find(x => x[0] === v));
+  return `<section class="card" style="padding:12px 14px 16px"><div class="row2" style="margin-bottom:12px"><h2 style="font-size:16px">Shortcuts</h2><button data-a="ui" data-k="scEdit" data-v="${edit ? '' : '1'}" style="border:0;background:none;color:var(--pri);font-weight:700;font-size:12.5px;cursor:pointer">${edit ? 'Done' : 'Edit'}</button></div>
+   ${edit ? '<div class="sub" style="font-size:12px;margin:-4px 0 12px">Tap to add or remove. Up to 8.</div>' : ''}<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px 4px">${list.map(x => tile(x, sel.includes(x[0]))).join('')}</div></section>`;
+};
+function homeTodo() {
+  const T = [];
+  try { for (const x of sipList()) if (x.n.d <= addD(todayIso, 3)) T.push(['#3B82F6', 'rgba(59,130,246,.14)', x.n.d <= todayIso ? 'SIP due today' : 'SIP in ' + days(TODAY, pd(x.n.d)) + (days(TODAY, pd(x.n.d)) === 1 ? ' day' : ' days'), x.h.short || x.h.name, inr(x.h.sip.amt, 0), 'holding', x.h.id]); } catch (e) { }
+  try { for (const a of checkAlerts(true).slice(0, 2)) { const h = S.holdings.find(y => y.id === a.h); if (h) T.push(['#F59E0B', 'var(--warnbg)', 'Alert', h.short || h.name, a.msg || 'price alert reached', 'holding', h.id]); } } catch (e) { }
+  try { for (const r of verdictsAll()) if (r.g === 'Switch') T.push(['#EF4444', 'var(--lossbg)', r.v, r.h.short || r.h.name, (r.x.ret != null ? spct(r.x.ret) + ' · ' : '') + 'see the verdict', 'holding', r.h.id]); } catch (e) { }
+  try { const lim = addD(todayIso, 7); for (const ev of allEvents().filter(e => e.d >= todayIso && e.d <= lim && !/\bSIP\b/.test((e.t || e.title || '') + ' ' + (e.sub || e.n || '') + ' ' + (e.k || e.type || ''))).slice(0, 2)) T.push(['#EC4899', 'rgba(236,72,153,.13)', ev.d === todayIso ? 'Today' : fdShort(ev.d), ev.t || ev.title || 'Event', ev.sub || ev.n || '', 'events', '']); } catch (e) { }
+  if (!T.length) return '';
+  return `<div class="row2" style="padding:2px 4px 0"><b style="font-size:15.5px">To-do today</b><span class="sub" style="font-size:12px">${T.length}</span></div>
+   <div style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px">${T.slice(0, 8).map(t => `<button data-a="go" data-v="${t[5]}" data-p="${esc(t[6])}" style="flex:none;width:224px;text-align:left;border:0;border-radius:16px;padding:11px 13px;background:${t[1]};cursor:pointer;color:var(--ink);font-size:12.5px;line-height:1.4"><b style="color:${t[0]}">${esc(t[2])}</b> · <b>${esc(String(t[3]).slice(0, 34))}</b><div class="sub" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t[4])}</div></button>`).join('')}</div>`;
+}
+function homeMood() {
+  const m = (ENG && ENG.mood) || localMood(); if (!m) return '';
+  const c = m.lvl === 'Strong' ? ['#10B981', 'var(--pri2)'] : m.lvl === 'Weak' ? ['#EF4444', 'var(--lossbg)'] : ['#F59E0B', 'var(--warnbg)'];
+  return `<button data-a="tab" data-v="invest" class="card" style="width:100%;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center;padding:11px 14px;color:var(--ink)"><span style="width:40px;height:40px;border-radius:12px;background:${c[1]};display:flex;align-items:center;justify-content:center;flex:none;color:${c[0]};font-weight:800;font-size:18px">${m.lvl === 'Strong' ? '▲' : m.lvl === 'Weak' ? '▼' : '≋'}</span>
+   <span style="flex:1;min-width:0"><b style="font-size:14px;display:block">Market: ${esc(m.lvl)}</b><span class="sub" style="font-size:12px">Nifty ${Number(m.px).toLocaleString('en-IN', {maximumFractionDigits: 0})} · ${m.lvl === 'Weak' ? 'buy in parts, tight stops' : m.lvl === 'Strong' ? 'add on dips' : 'buy in parts'}</span></span>${ic('chev', 'var(--mute)', 18)}</button>`;
+}
+const _vHome115 = VIEWS.home;
+VIEWS.home = vHome = function () {
+  const h = _vHome115.apply(this, arguments); if (S.homeClassic) return h;
+  const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'); if (!w || !w.firstElementChild) return h;
+  let add = ''; try { add = homeMood() + homeTodo(); } catch (e) { console.log('home add', e); }
+  w.firstElementChild.insertAdjacentHTML('afterend', add);
+  const sc = [...w.children].find(el => { const h2 = el.querySelector('h2'); return h2 && h2.textContent.trim() === 'Shortcuts'; });
+  const wl = [...w.children].find(el => /^\s*★?\s*Watchlist/.test(el.textContent));
+  if (sc && wl && wl.compareDocumentPosition(sc) & Node.DOCUMENT_POSITION_FOLLOWING) wl.before(sc);
+  d.querySelectorAll('[data-v="homeEdit"]').forEach(el => { if (!el.closest('section') || !/Shortcuts/.test((el.closest('section').querySelector('h2') || {}).textContent || '')) el.remove(); });
+  return d.innerHTML;
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a="pseg"],[data-a="invV"],[data-a="scTog"],[data-a="scrollBk"],[data-a="sipDone"],[data-a="checkUpdate"]'); if (!el) return; e.stopPropagation();
+  const a = el.dataset.a, v = el.dataset.v;
+  if (a === 'pseg') { V.pseg = v; V.ui = {}; render(); window.scrollTo(0, 0); return; }
+  if (a === 'invV') { V.stack = []; V.view = 'holdings'; V.pseg = 'hold'; V.ui = {tab: 'all', fv: v}; render(); window.scrollTo(0, 0); return; }
+  if (a === 'scTog') { let s = (S.shortcuts && S.shortcuts.length ? S.shortcuts : SC_DEF).slice(); if (s.includes(v)) { if (s.length <= 1) return toast('Keep at least one'); s = s.filter(x => x !== v); } else { if (s.length >= 8) return toast('Up to 8 shortcuts'); s.push(v); } S.shortcuts = s; save(); render(); return; }
+  if (a === 'scrollBk') { const t = [...document.querySelectorAll('h2')].find(x => /backup/i.test(x.textContent)); if (t) t.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
+  if (a === 'sipDone') { try { recordSip(el.dataset.p); } catch (er) { } save(); render(); return toast('SIP recorded'); }
+  if (a === 'checkUpdate') { const b = [...document.querySelectorAll('button')].find(x => /check for update/i.test(x.textContent)); if (b) b.click(); else toast('Open the update section below'); }
+}, true);
 
 autoSnapshot();
 applyTheme();
