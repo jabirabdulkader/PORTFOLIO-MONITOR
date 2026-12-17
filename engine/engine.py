@@ -493,7 +493,7 @@ def journal(stocks, P, tickers, nifty):
     by = {k: {lab: {'n': r[0], 'ex': rnd(r[1] / r[0] * 100), 'hit': rnd(r[2] / r[0] * 100, 0)} for lab, r in d.items()} for k, d in agg.items()}
     recent = []
     for c in reversed(J['calls']):
-        if c['v'] not in BUYISH + ('Sell',) or c['d'] == J['since']:
+        if c['v'] not in BUYISH + ('Sell',) or c['d'] == J['since'] or c['d'] >= today:
             continue
         r = stocks.get(c['s'])
         if not r:
@@ -504,7 +504,8 @@ def journal(stocks, P, tickers, nifty):
             break
     jsave(CACHE / 'journal.json', J)
     STATUS['journal'] = f"{len(J['calls'])} calls since {J['since']}"
-    return {'since': J['since'], 'by': by, 'recent': recent, 'calls': len(J['calls'])}
+    n_today = sum(1 for c in J['calls'] if c['d'] == today and c['v'] in BUYISH + ('Sell',))
+    return {'since': J['since'], 'by': by, 'recent': recent, 'calls': len(J['calls']), 'today': n_today}
 
 
 MOM_W = {'r12': .35, 'r6': .25, 'tr': .25, 'hi': .15}

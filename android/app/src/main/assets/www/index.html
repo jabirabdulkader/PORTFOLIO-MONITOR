@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="170">
+<meta name="app-build" content="171">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4097,7 +4097,7 @@ function vJr() {
       ${Object.keys(jr.by).length ? table(['1 month', '3 months', '6 months'], GR.filter(g => jr.by[g]).map(g => tr(gl(g), ['1m', '3m', '6m'].map(l => cell(jr.by[g][l])))))
         + `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:600">By each verdict</summary>${table(['1 month', '3 months', '6 months'], ['Buy', 'Buy in parts', 'Accumulate', 'Buy on dip', 'Wait for results', 'Hold', 'Reduce', 'Sell'].filter(k => jr.by[k]).map(k => tr(vdTag(k), ['1m', '3m', '6m'].map(l => cell(jr.by[k][l])))))}</details>`
         : `<div class="note">First results on ${fd(addD(jr.since, 31))}. Good advice shows Buy calls clearly ahead of Sell calls.</div>`}</section>
-     ${jr.recent && jr.recent.length ? `<section class="card tight"><div style="padding:12px 0 4px"><h2>Latest calls</h2></div>${jr.recent.slice(0, 30).map(c => `<div class="li" data-a="idea" data-v="s" data-p="${esc(c.s)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0">
+     ${jr.recent && jr.recent.length ? `<section class="card tight"><div style="padding:12px 0 4px"><h2>Latest calls</h2><div class="sub" style="font-size:12px;margin-top:2px">Calls from earlier days, so you can see how each one has moved since. % = the stock\'s move minus the Nifty\'s.${jr.today ? ' ' + jr.today + ' new calls today will appear here from tomorrow.' : ''}</div></div>${jr.recent.slice(0, 30).map(c => `<div class="li" data-a="idea" data-v="s" data-p="${esc(c.s)}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0">
        <div style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(c.n)} ${vdTag(c.v)}</div><div class="d">${fd(c.d)} at ${inr(c.px, 0)} · now ${inr(c.now, 0)}</div></div>
        <b style="color:${c.ex == null ? 'var(--mute)' : c.ex >= 0 ? 'var(--gain)' : 'var(--loss)'}">${c.ex == null ? '' : (c.ex >= 0 ? '+' : '') + c.ex + '%'}</b></div>`).join('')}<div class="sub" style="font-size:11px;padding:8px 0">% = the stock's move minus the Nifty's since the call.</div></section>` : ''}`;
   } else if (tab === 'test') {
