@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="171">
+<meta name="app-build" content="172">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4823,6 +4823,34 @@ rebalance = function (A, newMoney) {
     }
   } catch (e) { }
   return _rebalance116(A, newMoney);
+};
+
+/* v1.17: newest NAV straight from AMFI when mfapi.in is behind (mfapi stopped updating after 24 Dec 2026) */
+const MON3 = {Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12'};
+async function amfiLatest() {
+  const txt = await nget('https://portal.amfiindia.com/spages/NAVAll.txt'), m = {};
+  for (const raw of txt.split(/\r?\n/)) {
+    const f = raw.split(';'); if (f.length < 6 || !/^\d+$/.test(f[0].trim())) continue;
+    const nav = parseFloat(f[f.length >= 8 ? 6 : 4]), ds = (f[f.length >= 8 ? 7 : 5] || '').trim(), q = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(ds);
+    if (!q || !MON3[q[2]] || !(nav > 0)) continue;
+    m[f[0].trim()] = {nav, d: `${q[3]}-${MON3[q[2]]}-${q[1].padStart(2, '0')}`};
+  }
+  return m;
+}
+const _refreshPrices117 = refreshPrices;
+refreshPrices = async function (force) {
+  await _refreshPrices117.apply(this, arguments);
+  if (!NATIVE) return;
+  const F = S.holdings.filter(h => h.cls === 'Mutual Funds' && h.code); if (!F.length) return;
+  let A; try { A = await amfiLatest(); } catch (e) { return; }
+  let n = 0;
+  for (const h of F) {
+    const a = A[String(h.code)]; if (!a || (h.navDate && a.d <= h.navDate)) continue;
+    if (h.nav != null) { h.prevClose = h.nav; h.prevDate = h.navDate; }
+    h.nav = a.nav; h.navDate = a.d; n++;
+    const k = hkey(h); if (HIST[k] && HIST[k].length && HIST[k][HIST[k].length - 1][0] < a.d) { HIST[k].push([a.d, a.nav]); HIST.__at = Date.now(); }
+  }
+  if (n) { S.navSrc = 'AMFI'; save(); if (V.view !== 'more') render(); }
 };
 
 autoSnapshot();
