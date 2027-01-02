@@ -1518,6 +1518,49 @@ def nse_bulk_dividends(nse):
             out.setdefault(m.get('symbol'), []).append([str(d), float(am.group(1)) if am else None, sub[:80]])
     except Exception as e:
         log('NSE bulk dividends failed:', e)
+    log('NSE bulk dividends:', len(out))
+    return out
+
+
+def bse_bulk_dividends(stocks):
+    """Announced dividend ex-dates for the next 60 days from BSE's corporate actions list."""
+    out = {}
+    names = {}
+    for s, r in stocks.items():
+        names.setdefault(nname(r.get('n') or s), s)
+    try:
+        a, b = TODAY.strftime('%Y%m%d'), (TODAY + dt.timedelta(days=60)).strftime('%Y%m%d')
+        r = requests.get('https://api.bseindia.com/BseIndiaAPI/api/DefaultData/w',
+                         params={'Fdate': a, 'TDate': b, 'Purposecode': '', 'ddlcategorys': 'E', 'ddlindustrys': '',
+                                 'scripcode': '', 'segment': '0', 'strSearch': 'S'},
+                         headers={**UA, 'Accept': 'application/json', 'Referer': 'https://www.bseindia.com/', 'Origin': 'https://www.bseindia.com'},
+                         timeout=25)
+        rows = r.json() if r.ok else []
+        if isinstance(rows, dict):
+            rows = rows.get('Table') or rows.get('data') or []
+        for m in rows:
+            pur = str(m.get('Purpose') or m.get('PURPOSE') or '')
+            if 'divid' not in pur.lower():
+                continue
+            ex = m.get('Ex_date') or m.get('EX_DATE') or m.get('exdate') or ''
+            d = None
+            for fmt in ('%d %b %Y', '%d-%b-%Y', '%Y-%m-%dT%H:%M:%S', '%d/%m/%Y', '%Y-%m-%d'):
+                try:
+                    d = dt.datetime.strptime(str(ex).strip()[:19], fmt).date()
+                    break
+                except Exception:
+                    pass
+            if not d or d < TODAY:
+                continue
+            sn = str(m.get('short_name') or m.get('SHORT_NAME') or '').upper().strip()
+            s = sn if sn in stocks else names.get(nname(m.get('long_name') or m.get('LONG_NAME') or ''))
+            if not s:
+                continue
+            am = re.search(r'(?:Rs\.?|Re\.?|INR)\s*-?\s*([\d.]+)', pur)
+            out.setdefault(s, []).append([str(d), round(float(am.group(1)), 2) if am else None, pur[:80]])
+    except Exception as e:
+        log('BSE bulk dividends failed:', e)
+    log('BSE bulk dividends:', len(out))
     return out
 
 
@@ -1729,7 +1772,10 @@ def main():
                     sr['exd'] = d
     opp = [o for o in opp if stocks[o['s']]['sr']['v'] in ('Buy', 'Buy in parts')]
     try:
-        divs = build_divs(stocks, tickers, F, ev, nse_bulk_dividends(nse))
+        bulk = nse_bulk_dividends(nse)
+        for s2, L2 in bse_bulk_dividends(stocks).items():
+            bulk.setdefault(s2, []).extend(L2)
+        divs = build_divs(stocks, tickers, F, ev, bulk)
     except Exception as e:
         log('dividends failed:', e)
         divs = {}
