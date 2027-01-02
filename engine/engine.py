@@ -1564,13 +1564,20 @@ def build_divs(stocks, tickers, F, ev, bulk):
                     nxt = [str(xd), None]
             except Exception:
                 pass
+        exp = None
+        if not nxt:   # expected: same time as last year, if that falls in the next 60 days
+            for d0, v0 in pts:
+                e = d0 + dt.timedelta(days=364)
+                if TODAY <= e <= TODAY + dt.timedelta(days=60):
+                    exp = [str(e), round(v0, 2)]
+                    break
         sc = 40 * paid / 5 + (5 if cut else 25)
         sc += 10 if pr is None else 20 if pr < 0.75 else 12 if pr < 1 else 0
         sc += 8 if de is None else 15 if de < 0.5 else 8 if de < 1.5 else 0
         last = pts[-1]
         out[s] = {'y': round(y, 2), 'ttm': round(ttm, 2), 'dps': dps, 'paid': paid, 'g': rnd(g, 1), 'cut': cut,
                   'pr': rnd(pr * 100 if pr is not None else None, 0), 'de': rnd(de, 2), 'sc': round(min(100, sc)),
-                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'psu': s in PSU, 'n': len(pts),
+                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'exp': exp, 'psu': s in PSU, 'n': len(pts),
                   'mo': [[d.month, round(v, 2)] for d, v in pts if d > TODAY - dt.timedelta(days=365)]}
     STATUS['dividends'] = f'{len(out)} dividend payers'
     return out
