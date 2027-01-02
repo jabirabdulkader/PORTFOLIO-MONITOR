@@ -186,6 +186,7 @@ def yticker(sym, ex):
 
 
 VOL = {}
+DIVS = {}
 
 
 def download_prices(tickers):
@@ -194,7 +195,7 @@ def download_prices(tickers):
         chunk = tickers[i:i + 80]
         try:
             df = yf.download(chunk, period='5y', interval='1d', group_by='ticker',
-                             auto_adjust=True, threads=True, progress=False)
+                             auto_adjust=True, actions=True, threads=True, progress=False)
         except Exception as e:
             log('price download failed for a chunk:', e)
             continue
@@ -206,6 +207,13 @@ def download_prices(tickers):
                     out[t] = c
                     try:
                         VOL[t] = sub['Volume'].reindex(c.index)
+                    except Exception:
+                        pass
+                    try:
+                        dv = sub['Dividends'].dropna()
+                        dv = dv[dv > 0]
+                        if len(dv):
+                            DIVS[t] = dv
                     except Exception:
                         pass
             except Exception:
@@ -528,7 +536,8 @@ FKEYS = {'pe': 'trailingPE', 'pb': 'priceToBook', 'roe': 'returnOnEquity', 'roa'
          'pm': 'profitMargins', 'rg': 'revenueGrowth', 'eg': 'earningsGrowth', 'de': 'debtToEquity',
          'cr': 'currentRatio', 'dy': 'dividendYield', 'mc': 'marketCap', 'beta': 'beta',
          'ins': 'heldPercentInsiders', 'rm': 'recommendationMean', 'na': 'numberOfAnalystOpinions',
-         'tg': 'targetMeanPrice', 'name': 'longName', 'ysec': 'sector'}
+         'tg': 'targetMeanPrice', 'name': 'longName', 'ysec': 'sector',
+         'pr': 'payoutRatio', 'exd': 'exDividendDate', 'dr': 'dividendRate'}
 TEXT_KEYS = {'name', 'ysec'}
 
 
@@ -1489,6 +1498,83 @@ def nfos():
             'news': news, 'src': {k: v for k, v in used.items()}}
 
 
+PSU = set('COALINDIA ONGC NTPC POWERGRID SBIN BANKBARODA PNB CANBK UNIONBANK INDIANB BANKINDIA IOB UCOBANK CENTRALBK MAHABANK IOC BPCL HINDPETRO GAIL RECLTD PFC NMDC OIL NHPC SJVN IRFC BEL HAL BHEL LICI CONCOR IRCTC HUDCO NLCINDIA SAIL MAZDOCK COCHINSHIP RVNL IRCON NBCC HINDCOPPER MOIL GICRE NIACL BEML NATIONALUM GSPL GUJGASLTD MRPL ENGINERSIN RAILTEL IREDA KIOCL HINDZINC'.split())
+
+
+def nse_bulk_dividends(nse):
+    """Upcoming dividend ex-dates for all NSE stocks (next 45 days); empty if NSE blocks us."""
+    out = {}
+    try:
+        a, b = TODAY.strftime('%d-%m-%Y'), (TODAY + dt.timedelta(days=45)).strftime('%d-%m-%Y')
+        j = nse.j(f'corporates-corporateActions?index=equities&from_date={a}&to_date={b}')
+        for m in (j if isinstance(j, list) else []):
+            sub = (m.get('subject') or '')
+            if 'divid' not in sub.lower():
+                continue
+            d = dt.datetime.strptime(m.get('exDate'), '%d-%b-%Y').date() if m.get('exDate') else None
+            if not d or d < TODAY:
+                continue
+            am = re.search(r'(?:Rs\.?|Re\.?|INR|₹)\s*([\d.]+)', sub)
+            out.setdefault(m.get('symbol'), []).append([str(d), float(am.group(1)) if am else None, sub[:80]])
+    except Exception as e:
+        log('NSE bulk dividends failed:', e)
+    return out
+
+
+def build_divs(stocks, tickers, F, ev, bulk):
+    """Dividend facts per stock from 5 years of Yahoo dividend history."""
+    out, yr0 = {}, TODAY.year - 5
+    for s, row in stocks.items():
+        t = tickers.get(s)
+        dv = DIVS.get(t)
+        px = row.get('px')
+        if dv is None or not px:
+            continue
+        pts = [(ix.date(), float(v)) for ix, v in dv.items()]
+        ttm = sum(v for d, v in pts if d > TODAY - dt.timedelta(days=365))
+        y = ttm / px * 100
+        if y < 0.3 or y > 25:
+            continue
+        years = list(range(yr0, TODAY.year))
+        tot = {yy: 0.0 for yy in years}
+        for d, v in pts:
+            if d.year in tot:
+                tot[d.year] += v
+        dps = [[yy, round(tot[yy], 2)] for yy in years]
+        paid = sum(1 for yy in years if tot[yy] > 0)
+        nz = [tot[yy] for yy in years if tot[yy] > 0]
+        g = ((nz[-1] / nz[0]) ** (1 / max(1, len(nz) - 1)) - 1) * 100 if len(nz) >= 2 and nz[0] > 0 else None
+        cut = any(tot[years[i]] < 0.85 * tot[years[i - 1]] for i in range(1, len(years)) if tot[years[i - 1]] > 0)
+        d = F.get(s) or {}
+        pr = d.get('pr')
+        de = d.get('de')
+        de = de / 100 if de is not None else None
+        nxt = None
+        for e in ev.get(s, []):
+            if e[1] == 'Dividend' and e[0] >= str(TODAY):
+                nxt = [e[0], None]
+                break
+        for e in bulk.get(s, []):
+            if not nxt or e[0] < nxt[0]:
+                nxt = [e[0], e[1]]
+        if not nxt and d.get('exd'):
+            try:
+                xd = dt.datetime.utcfromtimestamp(d['exd']).date()
+                if xd >= TODAY:
+                    nxt = [str(xd), None]
+            except Exception:
+                pass
+        sc = 40 * paid / 5 + (5 if cut else 25)
+        sc += 10 if pr is None else 20 if pr < 0.75 else 12 if pr < 1 else 0
+        sc += 8 if de is None else 15 if de < 0.5 else 8 if de < 1.5 else 0
+        last = pts[-1]
+        out[s] = {'y': round(y, 2), 'ttm': round(ttm, 2), 'dps': dps, 'paid': paid, 'g': rnd(g, 1), 'cut': cut,
+                  'pr': rnd(pr * 100 if pr is not None else None, 0), 'de': rnd(de, 2), 'sc': round(min(100, sc)),
+                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'psu': s in PSU, 'n': len(pts)}
+    STATUS['dividends'] = f'{len(out)} dividend payers'
+    return out
+
+
 def main():
     watch_st, watch_mf = load_watch()
     U = load_universe()
@@ -1634,6 +1720,11 @@ def main():
                 elif typ == 'Dividend':
                     sr['exd'] = d
     opp = [o for o in opp if stocks[o['s']]['sr']['v'] in ('Buy', 'Buy in parts')]
+    try:
+        divs = build_divs(stocks, tickers, F, ev, nse_bulk_dividends(nse))
+    except Exception as e:
+        log('dividends failed:', e)
+        divs = {}
     mkt = {}
     try:
         mkt['news'] = google_news('Sensex Nifty stock market today', keep_days=3, limit=8)
@@ -1757,7 +1848,7 @@ def main():
                        'hi': rnd(f['hi'] * 100, 1)}
 
     out = {'v': 1, 'at': NOW.isoformat(), 'day': str(TODAY), 'secs': round(time.time() - START),
-           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt, 'jr': jr, 'mood': mood, 'secstr': secstr}
+           'status': STATUS, 'ix': ix, 'mkt': mkt, 'stocks': stocks, 'ev': ev, 'news': news, 'mfs': mfs, 'fu': fu, 'fd': fd, 'nfo': nfo, 'opp': opp, 'bt': bt, 'jr': jr, 'mood': mood, 'secstr': secstr, 'div': divs}
     jsave(DATA / 'engine.json', out)
     log('done:', json.dumps(STATUS))
 
