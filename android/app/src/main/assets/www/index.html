@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="173">
+<meta name="app-build" content="174">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -3568,7 +3568,7 @@ let featBadge = function (v) {
   return '';
 }
 function featGrid() {
-  if (S.featHome === false) return '';
+  if (S.featHome === false || NO_FEAT) return '';
   return `<section class="card"><div class="row2" style="margin-bottom:4px"><h2>All features</h2><span class="sub" style="font-size:12px">Tap to open</span></div>
    ${FEAT.map(([g, items]) => `<div class="sub" style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:12px 0 8px">${g}</div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px 6px">${items.map(([v, icn, bg, col, l]) => { const b = featBadge(v);
@@ -3592,11 +3592,12 @@ VIEWS.home = vHome = function () {
 /* ---- v1.7 Clean Home: only net worth + All features; other cards move to their own screens ---- */
 const HOME_MOVE = {holdings: ['Prices auto-update', 'Top performers'], reports: ['My XIRR'], advisor: ['Rebalance check', 'Allocation vs target'], events: ['Next 7 days', 'Upcoming maturity']};
 const HOME_KEEP = ['All features', 'Shortcuts', 'Watchlist', 'Jabir Abdulkader'];
-let HOME_SEC_CACHE = null;
+let HOME_SEC_CACHE = null, NO_FEAT = false;
+if (S.featHome === false && !S.featFix) { delete S.featHome; S.featFix = 1; try { save(); } catch (e) { } }
 function homeSecs() { // render the full Home once and keep its sections, so other screens can show them
   if (HOME_SEC_CACHE && HOME_SEC_CACHE.t === RENDER_N) return HOME_SEC_CACHE.m;
-  const keep = S.featHome; S.featHome = false; let h = '';
-  const v = V.view; V.view = 'home'; try { h = _vHome17(); } catch (e) { } V.view = v; S.featHome = keep;
+  let h = ''; NO_FEAT = true;
+  const v = V.view; V.view = 'home'; try { h = _vHome17(); } catch (e) { } V.view = v; NO_FEAT = false;
   const d = document.createElement('div'); d.innerHTML = h; const w = d.querySelector('.wrap'), m = {};
   if (w) [...w.children].forEach(el => { m[secKey(el)] = el.outerHTML; });
   HOME_SEC_CACHE = {t: RENDER_N, m}; return m;
@@ -4585,7 +4586,7 @@ function featSub(v) {
   return '';
 }
 featGrid = function () {
-  if (S.featHome === false) return '';
+  if (S.featHome === false || NO_FEAT) return '';
   return `<section class="card" style="padding:4px 14px 18px"><div class="row2" style="padding-top:14px"><h2 style="font-size:17px">All features</h2><span class="sub" style="font-size:12px">Tap to open</span></div>
    ${FEAT.map(([g, items], gi) => `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin:16px 2px 12px;color:var(--mute)"><i style="width:4px;height:14px;border-radius:2px;background:${GRP_COL[gi % GRP_COL.length]}"></i>${esc(g)}<span style="margin-left:auto;font-size:10.5px;opacity:.7">${items.length}</span></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px 4px">${items.map(([v, icn, bg, col, l]) => { const b = featBadge(v), c = FEAT_COL[v] || [col, col], sub = featSub(v), isEdit = v === 'homeEdit';
@@ -4747,7 +4748,7 @@ VIEWS.more = vMore = function () {
 const SC_DEF = ['holdings', 'best', 'nfo', 'plan'];
 const FEAT_ALL = () => FEAT.flatMap(g => g[1]).filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
 featGrid = function () {
-  if (S.featHome === false) return '';
+  if (S.featHome === false || NO_FEAT) return '';
   const all = FEAT_ALL(), sel = (S.shortcuts && S.shortcuts.length ? S.shortcuts : SC_DEF).filter(v => all.some(x => x[0] === v)), edit = V.ui.scEdit;
   const tile = ([v, icn, , , l], on) => { const b = featBadge(v); return `<button data-a="${edit ? 'scTog' : v === 'homeEdit' ? 'go' : 'feat'}" data-v="${v}" style="background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;cursor:pointer;position:relative;min-width:0;color:var(--ink);${edit && !on ? 'opacity:.45' : ''}">
     <span style="width:52px;height:52px;border-radius:17px;${grd(v)};display:flex;align-items:center;justify-content:center;position:relative">${ic(icn, '#fff', 23)}${edit ? `<b style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:${on ? '#10B981' : 'var(--line3)'};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)">${on ? '✓' : '+'}</b>` : b && /^\d+$/.test(b) ? `<b style="position:absolute;top:-6px;right:-8px;background:#EF4444;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:9px;border:2px solid var(--card)">${b}</b>` : ''}</span>
@@ -4804,7 +4805,7 @@ homeLayoutApply = function () {
   if (V.view !== 'home') return;
   const w = document.querySelector('#app > .wrap'); if (!w || !w.firstElementChild) return;
   const hero = [...w.children].find(el => !el.dataset.pin && /Net worth/.test(el.textContent.slice(0, 120))) || w.firstElementChild;
-  let after = hero; for (const k of ['1', '2', '3']) { const el = w.querySelector(':scope > [data-pin="' + k + '"]'); if (el) { el.style.display = ''; after.after(el); after = el; } }
+  let after = hero; for (const k of ['1', '2', '3']) { const el = w.querySelector(':scope > [data-pin="' + k + '"]'); if (el) { if (el.style.display === 'none') el.style.removeProperty('display'); after.after(el); after = el; } }
 };
 
 /* v1.16: gold and silver funds count towards the Gold target in targets, rebalancing and suggestions */
