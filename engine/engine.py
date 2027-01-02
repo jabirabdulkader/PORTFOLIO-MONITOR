@@ -188,6 +188,7 @@ def yticker(sym, ex):
 VOL = {}
 DIVS = {}
 BM_DIV = {}
+BM_RES = {}
 
 
 def download_prices(tickers):
@@ -1508,7 +1509,6 @@ def nse_bulk_dividends(nse):
     try:
         a, b = TODAY.strftime('%d-%m-%Y'), (TODAY + dt.timedelta(days=45)).strftime('%d-%m-%Y')
         j = nse.j(f'corporates-corporateActions?index=equities&from_date={a}&to_date={b}')
-        log('NSE bulk answer:', [(m.get('symbol'), m.get('exDate'), (m.get('subject') or '')[:40]) for m in (j if isinstance(j, list) else [])][:40])
         for m in (j if isinstance(j, list) else []):
             sub = (m.get('subject') or '')
             if 'divid' not in sub.lower():
@@ -1525,18 +1525,21 @@ def nse_bulk_dividends(nse):
         a, b = TODAY.strftime('%d-%m-%Y'), (TODAY + dt.timedelta(days=45)).strftime('%d-%m-%Y')
         j = nse.j(f'corporate-board-meetings?index=equities&from_date={a}&to_date={b}')
         L = j if isinstance(j, list) else []
-        log('NSE board meetings:', len(L), [(m.get('bm_symbol') or m.get('symbol'), m.get('bm_date'), (m.get('bm_purpose') or '')[:30]) for m in L][:15])
         for m in L:
             pur = (m.get('bm_purpose') or '') + ' ' + (m.get('bm_desc') or '')
             sym = m.get('bm_symbol') or m.get('symbol')
-            if 'divid' not in pur.lower() or not sym:
+            if not sym:
                 continue
             try:
                 d = dt.datetime.strptime(m.get('bm_date'), '%d-%b-%Y').date()
             except Exception:
                 continue
-            if d >= TODAY:
+            if d < TODAY:
+                continue
+            if 'divid' in pur.lower():
                 BM_DIV[sym] = str(d)
+            elif 'result' in pur.lower():
+                BM_RES.setdefault(sym, str(d))
     except Exception as e:
         log('NSE board meetings failed:', e)
     log('NSE bulk dividends:', len(out), 'board meetings on dividend:', len(BM_DIV))
@@ -1664,7 +1667,7 @@ def build_divs(stocks, tickers, F, ev, bulk):
         last = pts[-1]
         out[s] = {'y': round(y, 2), 'ttm': round(ttm, 2), 'dps': dps, 'paid': paid, 'g': rnd(g, 1), 'cut': cut,
                   'pr': rnd(pr * 100 if pr is not None else None, 0), 'de': rnd(de, 2), 'sc': round(min(100, sc)),
-                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'exp': exp, 'bm': BM_DIV.get(s), 'psu': s in PSU, 'n': len(pts),
+                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'exp': exp, 'bm': BM_DIV.get(s) or (BM_RES.get(s) if exp else None), 'bmd': s in BM_DIV, 'psu': s in PSU, 'n': len(pts),
                   'mo': [[d.month, round(v, 2)] for d, v in pts if d > TODAY - dt.timedelta(days=365)]}
     STATUS['dividends'] = f'{len(out)} dividend payers'
     return out
