@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="174">
+<meta name="app-build" content="175">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4904,7 +4904,7 @@ VIEWS.divs = function () {
     const list = (V.ui.dmo ? inMonth : up.slice(0, 25));
     const rows = list.map((u, i) => { const amt = u.a || u.d.last[1], px = (ENG.stocks[u.s] || {}).px;
       return `<button data-a="go" data-v="divco" data-p="${esc(u.s)}" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px 0;border:0;${i ? 'border-top:1px solid var(--line2);' : ''}background:none;text-align:left;cursor:pointer;color:var(--ink)">${dBadge(u.s)}
-       <span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(dName(u.s))}</b><span class="sub" style="font-size:11px">${u.exp ? 'Expected around ' + fdShort(u.x) + ' (last year)' : `Ex-date ${fdShort(u.x)} · <span style="color:var(--warn)">buy by ${fdShort(prevWorkday(u.x))}</span>`}</span></span>
+       <span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(dName(u.s))}</b><span class="sub" style="font-size:11px">${u.exp ? (u.d.bm ? 'Board meets ' + fdShort(u.d.bm) + (u.d.bmd ? ' on dividend' : ' (results)') + ' · ex-date ~' + fdShort(u.x) : 'Expected around ' + fdShort(u.x) + ' (last year)') : `Ex-date ${fdShort(u.x)} · <span style="color:var(--warn)">buy by ${fdShort(prevWorkday(u.x))}</span>`}</span></span>
        <span style="text-align:right;flex:none"><b style="display:block;font-size:13px">${amt ? '₹' + amt + ' / share' : 'Amount soon'}</b><span style="font-size:11px;color:var(--gain)">${amt && px ? (amt / px * 100).toFixed(1) + '% of price' + (u.a && !u.exp ? '' : ' (last time)') : ''}</span></span></button>`; }).join('');
     const rem = `<section class="card" style="display:flex;gap:12px;align-items:center;padding:12px 14px"><span style="width:38px;height:38px;border-radius:12px;background:var(--warnbg);display:flex;align-items:center;justify-content:center;flex:none">${ic('bell', 'var(--warn)', 19)}</span>
       <span style="flex:1;font-size:13px"><b>Remind me 2 days before</b><div class="sub" style="font-size:11.5px">for stocks I own or watch</div></span><button data-a="divRem" aria-label="Reminder on or off" style="width:44px;height:24px;border-radius:12px;border:0;background:${S.divRemind === false ? 'var(--line3)' : '#10B981'};position:relative;cursor:pointer;flex:none"><span style="position:absolute;top:3px;${S.divRemind === false ? 'left:3px' : 'right:3px'};width:18px;height:18px;border-radius:50%;background:#fff"></span></button></section>`;
@@ -4944,6 +4944,7 @@ VIEWS.divco = function () {
       ['Debt to equity', d.de != null ? d.de + (d.de < 0.5 ? ' · low ✓' : d.de > 1.5 ? ' · high' : '') : '–', d.de != null ? (d.de < 0.5 ? 'var(--gain)' : d.de > 1.5 ? 'var(--loss)' : '') : ''],
       ['Dividend cut in 5 years', d.cut ? 'Yes, once or more' : 'Never ✓', d.cut ? 'var(--loss)' : 'var(--gain)'],
       ['Last dividend', '₹' + d.last[1] + ' · ' + fdShort(d.last[0]), ''],
+      ...(d.bm ? [['Board meeting', fdShort(d.bm) + (d.bmd ? ' · to consider a dividend' : ' · results; dividend likely'), 'var(--warn)']] : []),
       ['Next ex-date', d.next ? fdShort(d.next[0]) + (d.next[1] ? ' · ₹' + d.next[1] : '') + ' · buy by ' + fdShort(prevWorkday(d.next[0])) : d.exp ? 'expected about ' + fdShort(d.exp[0]) + ' (like last year)' : 'not announced yet', d.next ? 'var(--warn)' : '']]
       .map(([a, b, c]) => `<div class="row2" style="font-size:12.5px;padding:7px 0;border-top:1px solid var(--line2);gap:10px"><span>${a}</span><b style="text-align:right;${c ? 'color:' + c : ''}">${b}</b></div>`).join('')}</section>`;
   return backHeader(dName(s), 'Dividend report card') + `<div class="wrap">${hero}${chart}${safe}<button class="btn sec" data-a="idea" data-v="s" data-p="${esc(s)}">Full stock details and verdict ›</button><div class="sub" style="font-size:11px;padding:0 4px">From Yahoo dividend history and company data. Check the company's announcement before you buy for a dividend.</div></div>`;
