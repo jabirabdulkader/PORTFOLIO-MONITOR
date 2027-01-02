@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="172">
+<meta name="app-build" content="173">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B5D4F">
@@ -4445,8 +4445,8 @@ function hBadge(h, sz) { if (h.cls === 'Mutual Funds') return amcBadge(h, sz); c
   const code = isSt ? (h.sym || h.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() : (h.cls.match(/\b[A-Z]{2,}\b/) || [h.cls.split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase()])[0];
   const col = isSt ? hcol(h.sector || h.sym || h.name) : clsCol(h.cls), s = sz || 38, fs = code.length <= 3 ? s * .32 : code.length <= 4 ? s * .27 : code.length <= 5 ? s * .23 : s * .2;
   return `<span style="width:${s}px;height:${s}px;border-radius:${s * .32}px;background:${col}24;color:${col};border:1px solid ${col}40;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${fs.toFixed(1)}px;flex:none">${esc(code)}</span>`; }
-const VPCOL = v2 => /Add|Continue|Buy/.test(v2) ? ['#0B8F6F', 'var(--pri2)'] : /Hold/.test(v2) ? ['#0B8F6F', 'var(--pri2)'] : /Watch|Wait/.test(v2) ? ['#B45309', 'var(--warnbg)'] : ['#B42318', 'var(--lossbg)'];
-const vGroup = v2 => !v2 ? '' : /Add|Continue|Buy/.test(v2) ? 'Add' : /Hold/.test(v2) ? 'Hold' : /Watch|Wait/.test(v2) ? 'Watch' : 'Switch';
+const VPCOL = v2 => /Add|Continue|Buy|Accumulate/.test(v2) ? ['#0B8F6F', 'var(--pri2)'] : /Hold/.test(v2) ? ['#0B8F6F', 'var(--pri2)'] : /Watch|Wait/.test(v2) ? ['#B45309', 'var(--warnbg)'] : ['#B42318', 'var(--lossbg)'];
+const vGroup = v2 => !v2 ? '' : /Add|Continue|Buy|Accumulate/.test(v2) ? 'Add' : /Hold/.test(v2) ? 'Hold' : /Watch|Wait/.test(v2) ? 'Watch' : 'Switch';
 window.fundSearch = q => { q = (q || '').toLowerCase().trim(); V.ui.fq = q; document.querySelectorAll('[data-fs]').forEach(el => { el.style.display = !q || el.dataset.fs.includes(q) ? '' : 'none'; }); document.querySelectorAll('[data-fgrp]').forEach(g => { g.style.display = [...g.querySelectorAll('[data-fs]')].some(el => el.style.display !== 'none') ? '' : 'none'; }); };
 function vFunds() {
   const A = calcAll(), tab = V.ui.tab || 'all', isMF = tab === 'mf';
@@ -4851,6 +4851,119 @@ refreshPrices = async function (force) {
     const k = hkey(h); if (HIST[k] && HIST[k].length && HIST[k][HIST[k].length - 1][0] < a.d) { HIST[k].push([a.d, a.nav]); HIST.__at = Date.now(); }
   }
   if (n) { S.navSrc = 'AMFI'; save(); if (V.view !== 'more') render(); }
+};
+
+/* ======================= v1.18 Dividend companies: ranking, calendar, income planner, company report card ======================= */
+FEAT_COL.divs = ['#34D399', '#0F766E'];
+try { const g = FEAT.find(x => x[0] === 'Invest ideas'); if (g && !g[1].some(x => x[0] === 'divs')) g[1].splice(2, 0, ['divs', 'coin', 'var(--pri2)', 'var(--pri)', 'Dividend companies']); } catch (e) { }
+const _featSub118 = featSub;
+featSub = function (v) { if (v === 'divs') { const n = Object.keys((ENG && ENG.div) || {}).length; return n ? n + ' payers' : 'Steady payers'; } return _featSub118(v); };
+const DIVD = () => (ENG && ENG.div) || {};
+const dName = s => ((ENG.stocks[s] || {}).n || s).replace(/\s+(Limited|Ltd\.?)$/i, '');
+const dVerd = s => { const sr = (ENG.stocks[s] || {}).sr; return sr && sr.v; };
+const dBadge = (s, sz) => { const col = hcol((ENG.stocks[s] || {}).sec || s), c = s.replace(/[^A-Z0-9]/g, '').slice(0, 5), z = sz || 38;
+  return `<span style="width:${z}px;height:${z}px;border-radius:${z * .32}px;background:${col}24;color:${col};border:1px solid ${col}40;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${(c.length <= 3 ? z * .3 : c.length <= 4 ? z * .26 : z * .22).toFixed(1)}px;flex:none">${esc(c)}</span>`; };
+const vPill = v => { if (!v) return ''; const [c, bg] = VPCOL(v); return `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:7px;background:${bg};color:${c};white-space:nowrap">${esc(v)}</span>`; };
+const prevWorkday = d => { let x = addD(d, -1); while ([0, 6].includes(pd(x).getDay())) x = addD(x, -1); return x; };
+function divNoData() { return `<div class="empty"><b>Dividend data is loading</b><div class="note" style="margin:6px 0 10px">Open Research engine and tap Update now. The next research run adds dividend history for every stock.</div><button class="btn sm" data-a="feat" data-v="engine">Research engine</button></div>`; }
+VIEWS.divs = function () {
+  const D = DIVD(), keys = Object.keys(D).filter(s => ENG.stocks[s]), tab = V.ui.dt || 'rank';
+  const seg = `<div class="seg" style="grid-template-columns:repeat(3,1fr)">${[['rank', 'Ranking'], ['cal', 'Calendar'], ['plan', 'Income planner']].map(t => `<button data-a="ui" data-k="dt" data-v="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+  let body = '';
+  if (!keys.length) body = divNoData();
+  else if (tab === 'rank') {
+    const f = V.ui.df || 'yield', all = keys.map(s => ({s, d: D[s]}));
+    let L = f === 'yield' ? all.filter(x => x.d.paid >= 3).sort((a, b) => b.d.y - a.d.y)
+      : f === 'steady' ? all.filter(x => x.d.paid >= 5 && !x.d.cut).sort((a, b) => b.d.sc - a.d.sc || b.d.y - a.d.y)
+      : f === 'psu' ? all.filter(x => x.d.psu).sort((a, b) => b.d.y - a.d.y)
+      : all.filter(x => x.d.paid >= 4 && x.d.g != null && x.d.g > 0).sort((a, b) => b.d.g - a.d.g);
+    const top20 = all.filter(x => x.d.paid >= 3).sort((a, b) => b.d.y - a.d.y).slice(0, 20), avg = top20.reduce((s, x) => s + x.d.y, 0) / Math.max(1, top20.length);
+    const sum = `<section class="card" style="background:radial-gradient(120% 120% at 100% 0%,rgba(16,185,129,.16),transparent 65%),var(--card);display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
+      <div><div class="sub" style="font-size:10.5px">Avg yield, top 20</div><b style="font-size:18px;color:var(--gain)">${avg.toFixed(1)}%</b></div><div><div class="sub" style="font-size:10.5px">Bank FD, about</div><b style="font-size:18px">7%</b></div><div><div class="sub" style="font-size:10.5px">Companies</div><b style="font-size:18px">${keys.length}</b></div></section>`;
+    const chips = `<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${[['yield', 'Highest yield'], ['steady', 'Most consistent'], ['psu', 'PSU'], ['grow', 'Growing']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="ui" data-k="df" data-v="${k}" style="height:32px;font-size:12.5px;flex:none">${l}</button>`).join('')}</div>`;
+    const mx = Math.max(1, ...L.slice(0, 40).map(x => x.d.y)), showN = V.ui.dn ? 200 : 30;
+    const rows = L.slice(0, showN).map((x, i) => { const st = ENG.stocks[x.s];
+      return `<button data-a="go" data-v="divco" data-p="${esc(x.s)}" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px 0;border:0;${i ? 'border-top:1px solid var(--line2);' : ''}background:none;text-align:left;cursor:pointer;color:var(--ink)">${dBadge(x.s)}
+       <span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(dName(x.s))}</b>
+        <span class="sub" style="font-size:11px;display:flex;gap:5px;align-items:center;margin-top:2px;white-space:nowrap;overflow:hidden">${vPill(dVerd(x.s))}${esc(st.sec || '')}${x.d.psu ? ' · PSU' : ''} · paid ${x.d.paid} of 5 yrs</span>
+        <span style="display:block;height:5px;border-radius:3px;background:var(--line2);margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:${(f === 'grow' ? Math.min(100, x.d.g * 3) : x.d.y / mx * 100).toFixed(0)}%;background:linear-gradient(90deg,#10B981,#34D399)"></i></span></span>
+       <span style="text-align:right;flex:none"><b style="display:block;font-size:16.5px;color:var(--gain)">${f === 'grow' ? '+' + x.d.g + '%' : x.d.y.toFixed(1) + '%'}</b><span class="sub" style="font-size:11px">${f === 'grow' ? x.d.y.toFixed(1) + '% yield' : '₹' + Number(st.px).toLocaleString('en-IN', {maximumFractionDigits: 0})}</span></span></button>`; }).join('');
+    body = sum + chips + (L.length ? `<section class="card" style="padding:2px 14px">${rows}</section>` + (L.length > showN ? `<button data-a="ui" data-k="dn" data-v="1" style="border:0;background:none;color:var(--pri);font-weight:700;font-size:13px;cursor:pointer;padding:6px">Show all ${L.length} ›</button>` : '') : '<div class="empty">No companies in this list yet.</div>')
+      + `<div class="sub" style="font-size:11px;padding:0 4px">Yield = dividends paid in the last 12 months ÷ today's price. Past dividends do not guarantee future ones.</div>`;
+  } else if (tab === 'cal') {
+    const off = +V.ui.dmo || 0, base = new Date(TODAY.getFullYear(), TODAY.getMonth() + off, 1), y = base.getFullYear(), m = base.getMonth(), nd = new Date(y, m + 1, 0).getDate(), ym = `${y}-${String(m + 1).padStart(2, '0')}`;
+    const up = keys.map(s => { const q = D[s].next || D[s].exp; return q && q[0] >= todayIso ? {s, d: D[s], x: q[0], a: q[1], exp: !D[s].next} : null; }).filter(Boolean).sort((a, b) => a.x < b.x ? -1 : 1);
+    const inMonth = up.filter(u => u.x.startsWith(ym)), onDay = {}; inMonth.forEach(u => (onDay[+u.x.slice(8)] = onDay[+u.x.slice(8)] || []).push(u));
+    const lead = (base.getDay() + 6) % 7, W = ['M', 'T', 'W', 'T', 'F', 'S', 'S'], mn = base.toLocaleString('en-IN', {month: 'long', year: 'numeric'});
+    const cells = [...Array(lead)].map(() => '<div></div>').join('') + [...Array(nd)].map((_, i) => { const d = i + 1, has = onDay[d], isT = `${ym}-${String(d).padStart(2, '0')}` === todayIso;
+      const sure = has && has.some(u => !u.exp); return `<div style="text-align:center;padding:6px 0 4px;border-radius:10px;font-size:12px;${has ? (sure ? 'background:rgba(16,185,129,.16);color:#10B981;font-weight:800' : 'background:var(--line2);color:var(--ink);font-weight:700') : ''}${isT ? ';outline:1.5px solid var(--pri)' : ''}">${d}${has ? `<div style="font-size:8.5px;font-weight:700">${has.length}</div>` : '<div style="font-size:8.5px">&nbsp;</div>'}</div>`; }).join('');
+    const cal = `<section class="card"><div class="row2" style="margin-bottom:8px"><button data-a="ui" data-k="dmo" data-v="${off - 1}" class="chip" style="height:30px">‹</button><b style="font-size:15px">${esc(mn)}</b><button data-a="ui" data-k="dmo" data-v="${off + 1}" class="chip" style="height:30px">›</button></div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;font-size:10.5px" class="sub">${W.map(x => `<div style="text-align:center">${x}</div>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:4px">${cells}</div>
+      <div class="sub" style="font-size:11px;margin-top:8px"><span style="color:#10B981">■</span> announced ex-date &nbsp;<span style="color:var(--mute)">■</span> expected, based on last year. Own the share before the ex-date to get the dividend.</div></section>`;
+    const list = (V.ui.dmo ? inMonth : up.slice(0, 25));
+    const rows = list.map((u, i) => { const amt = u.a || u.d.last[1], px = (ENG.stocks[u.s] || {}).px;
+      return `<button data-a="go" data-v="divco" data-p="${esc(u.s)}" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px 0;border:0;${i ? 'border-top:1px solid var(--line2);' : ''}background:none;text-align:left;cursor:pointer;color:var(--ink)">${dBadge(u.s)}
+       <span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(dName(u.s))}</b><span class="sub" style="font-size:11px">${u.exp ? 'Expected around ' + fdShort(u.x) + ' (last year)' : `Ex-date ${fdShort(u.x)} · <span style="color:var(--warn)">buy by ${fdShort(prevWorkday(u.x))}</span>`}</span></span>
+       <span style="text-align:right;flex:none"><b style="display:block;font-size:13px">${amt ? '₹' + amt + ' / share' : 'Amount soon'}</b><span style="font-size:11px;color:var(--gain)">${amt && px ? (amt / px * 100).toFixed(1) + '% of price' + (u.a && !u.exp ? '' : ' (last time)') : ''}</span></span></button>`; }).join('');
+    const rem = `<section class="card" style="display:flex;gap:12px;align-items:center;padding:12px 14px"><span style="width:38px;height:38px;border-radius:12px;background:var(--warnbg);display:flex;align-items:center;justify-content:center;flex:none">${ic('bell', 'var(--warn)', 19)}</span>
+      <span style="flex:1;font-size:13px"><b>Remind me 2 days before</b><div class="sub" style="font-size:11.5px">for stocks I own or watch</div></span><button data-a="divRem" aria-label="Reminder on or off" style="width:44px;height:24px;border-radius:12px;border:0;background:${S.divRemind === false ? 'var(--line3)' : '#10B981'};position:relative;cursor:pointer;flex:none"><span style="position:absolute;top:3px;${S.divRemind === false ? 'left:3px' : 'right:3px'};width:18px;height:18px;border-radius:50%;background:#fff"></span></button></section>`;
+    body = cal + `<div class="row2" style="padding:2px 4px 0"><b style="font-size:15px">${V.ui.dmo ? 'In ' + esc(mn) : 'Coming up'}</b><span class="sub" style="font-size:12px">${list.length} companies</span></div>`
+      + (list.length ? `<section class="card" style="padding:2px 14px">${rows}</section>` : `<div class="empty"><b>No ex-dates announced yet</b><div class="note">Companies announce dates a few weeks ahead. New dates appear after each research run.</div></div>`) + rem;
+  } else {
+    const amt = +V.ui.dia || 100000, pool = keys.map(s => ({s, d: D[s], sec: (ENG.stocks[s] || {}).sec || 'Other'})).filter(x => x.d.y >= 2 && x.d.paid >= 4 && !x.d.cut && !/Sell|Reduce/.test(dVerd(x.s) || '')).sort((a, b) => (b.d.sc + b.d.y * 4) - (a.d.sc + a.d.y * 4));
+    const pick = [], used = new Set(); for (const x of pool) { if (used.has(x.sec)) continue; pick.push(x); used.add(x.sec); if (pick.length === 5) break; }
+    const each = amt / Math.max(1, pick.length), yr = pick.reduce((s, x) => s + each * x.d.y / 100, 0), months = Array(12).fill(0);
+    for (const x of pick) { const tot = (x.d.mo || []).reduce((s, q) => s + q[1], 0) || 1; for (const [mm, v] of (x.d.mo || [])) months[mm - 1] += each * x.d.y / 100 * v / tot; }
+    const mxM = Math.max(1, ...months), MN = 'JFMAMJJASOND';
+    const hero = `<section class="card" style="background:radial-gradient(120% 120% at 100% 0%,rgba(139,92,246,.18),transparent 65%),var(--card)"><div class="sub" style="font-size:12px">If I invest</div><b style="font-size:30px;letter-spacing:-.5px">${inr(amt, 0)}</b>
+      <div style="display:flex;gap:6px;margin:8px 0 10px;flex-wrap:wrap">${[50000, 100000, 200000, 500000].map(a => `<button class="chip ${amt === a ? 'on' : ''}" data-a="ui" data-k="dia" data-v="${a}" style="height:30px;font-size:12px">${a >= 1e5 ? '₹' + a / 1e5 + ' L' : '₹' + a / 1e3 + 'k'}</button>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="background:var(--line2);border-radius:14px;padding:9px 11px"><div class="sub" style="font-size:11px">Yearly dividend, about</div><b style="font-size:18px;color:var(--gain)">${inr(yr, 0)}</b></div><div style="background:var(--line2);border-radius:14px;padding:9px 11px"><div class="sub" style="font-size:11px">Per month, about</div><b style="font-size:18px">${inr(yr / 12, 0)}</b></div></div></section>`;
+    const bars = `<section class="card"><div class="row2" style="margin-bottom:10px"><b style="font-size:15px">When the money comes</b><span class="sub" style="font-size:12px">based on the last 12 months</span></div><div style="display:flex;gap:4px;align-items:flex-end;height:90px">${months.map((v, i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;justify-content:flex-end;height:100%"><div style="width:100%;height:${Math.max(3, v / mxM * 70).toFixed(0)}px;border-radius:5px 5px 2px 2px;background:${v ? '#10B981' : 'var(--line2)'}"></div><span class="sub" style="font-size:9.5px">${MN[i]}</span></div>`).join('')}</div></section>`;
+    const mix = `<section class="card" style="padding:12px 14px"><div class="row2" style="margin-bottom:2px"><b style="font-size:15px">Suggested mix</b><span class="sub" style="font-size:12px">${pick.length} steady payers</span></div>
+      ${pick.map((x, i) => `<button data-a="go" data-v="divco" data-p="${esc(x.s)}" style="width:100%;display:flex;align-items:center;gap:11px;padding:9px 0;border:0;${i ? 'border-top:1px solid var(--line2);' : ''}background:none;text-align:left;cursor:pointer;color:var(--ink)">${dBadge(x.s, 36)}<span style="flex:1;min-width:0"><b style="display:block;font-size:13px">${esc(dName(x.s))}</b><span class="sub" style="font-size:11px">${x.d.y.toFixed(1)}% yield · ${esc(x.sec)} · safety ${x.d.sc}</span></span><b style="font-size:13px">${inr(each, 0)}</b></button>`).join('')}
+      <div class="sub" style="font-size:11px;margin-top:6px">One company per sector, so one bad year in a sector does not cut all your income. Dividends can change; this is a guide, not advice.</div></section>`;
+    body = pick.length ? hero + bars + mix : divNoData();
+  }
+  return backHeader('Dividend companies', 'Companies that pay you regularly') + `<div class="wrap">${seg}${body}</div>`;
+};
+VIEWS.divco = function () {
+  const s = V.p, d = DIVD()[s], st = (ENG.stocks || {})[s];
+  if (!d || !st) return backHeader('Dividend', '') + `<div class="wrap">${divNoData()}</div>`;
+  const mx = Math.max(0.01, ...d.dps.map(x => x[1])), cover = d.pr ? 100 / d.pr : null, held = S.holdings.find(h => (h.sym || h.short) === s && calcHolding(h).active);
+  const hero = `<section class="card" style="background:radial-gradient(120% 120% at 100% 0%,rgba(16,185,129,.16),transparent 65%),var(--card)"><div style="display:flex;gap:12px;align-items:center">${dBadge(s, 44)}
+    <div style="flex:1;min-width:0"><b style="font-size:17px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(dName(s))}</b><span class="sub" style="font-size:11.5px;display:flex;gap:5px;align-items:center;flex-wrap:wrap">${esc(st.sec || '')} · ₹${Number(st.px).toLocaleString('en-IN', {maximumFractionDigits: 1})} ${vPill(dVerd(s))}</span></div>
+    <div style="text-align:right"><b style="font-size:24px;color:var(--gain)">${d.y.toFixed(1)}%</b><div class="sub" style="font-size:10.5px">yield</div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px;text-align:center">${[['Paid in', d.paid + ' of 5 yrs'], ['Payout of profit', d.pr != null ? d.pr + '%' : '–'], ['Growth / yr', d.g != null ? (d.g >= 0 ? '+' : '') + d.g + '%' : '–']].map(([l, v], i) => `<div style="background:var(--line2);border-radius:12px;padding:8px 4px"><div class="sub" style="font-size:10px">${l}</div><b style="${i === 2 && d.g > 0 ? 'color:var(--gain)' : ''}">${v}</b></div>`).join('')}</div>
+    <div class="sub" style="font-size:11.5px;margin-top:10px">Last 12 months: ₹${d.ttm} a share${held ? ` · you hold ${calcHolding(held).units} shares ≈ ${inr(d.ttm * calcHolding(held).units, 0)} a year` : ''}</div></section>`;
+  const chart = `<section class="card"><div class="row2" style="margin-bottom:10px"><b style="font-size:15px">Dividend per share</b><span class="sub" style="font-size:12px">last 5 years</span></div>
+    <div style="display:flex;gap:8px;align-items:flex-end;height:130px">${d.dps.map(([yy, v]) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%"><span style="font-size:10.5px;font-weight:700">${v ? '₹' + v : '–'}</span><div style="width:70%;height:${Math.max(3, v / mx * 90).toFixed(0)}px;border-radius:6px;background:${v ? 'linear-gradient(180deg,#34D399,#0E8F72)' : 'var(--line2)'}"></div><span class="sub" style="font-size:10.5px">${yy}</span></div>`).join('')}</div></section>`;
+  const lab = d.sc >= 75 ? ['Safe', 'var(--gain)'] : d.sc >= 55 ? ['Fairly safe', 'var(--warn)'] : ['At risk', 'var(--loss)'];
+  const safe = `<section class="card" style="padding:12px 14px"><div class="row2" style="margin-bottom:6px"><b style="font-size:15px">Dividend safety</b><b style="color:${lab[1]}">${lab[0]} · ${d.sc}/100</b></div>
+    ${[['Profit covers dividend', cover ? cover.toFixed(1) + '×' + (cover >= 1.3 ? ' ✓' : cover < 1 ? ' ✗' : '') : 'not known yet', cover ? (cover >= 1.3 ? 'var(--gain)' : cover < 1 ? 'var(--loss)' : 'var(--warn)') : ''],
+      ['Debt to equity', d.de != null ? d.de + (d.de < 0.5 ? ' · low ✓' : d.de > 1.5 ? ' · high' : '') : '–', d.de != null ? (d.de < 0.5 ? 'var(--gain)' : d.de > 1.5 ? 'var(--loss)' : '') : ''],
+      ['Dividend cut in 5 years', d.cut ? 'Yes, once or more' : 'Never ✓', d.cut ? 'var(--loss)' : 'var(--gain)'],
+      ['Last dividend', '₹' + d.last[1] + ' · ' + fdShort(d.last[0]), ''],
+      ['Next ex-date', d.next ? fdShort(d.next[0]) + (d.next[1] ? ' · ₹' + d.next[1] : '') + ' · buy by ' + fdShort(prevWorkday(d.next[0])) : d.exp ? 'expected about ' + fdShort(d.exp[0]) + ' (like last year)' : 'not announced yet', d.next ? 'var(--warn)' : '']]
+      .map(([a, b, c]) => `<div class="row2" style="font-size:12.5px;padding:7px 0;border-top:1px solid var(--line2);gap:10px"><span>${a}</span><b style="text-align:right;${c ? 'color:' + c : ''}">${b}</b></div>`).join('')}</section>`;
+  return backHeader(dName(s), 'Dividend report card') + `<div class="wrap">${hero}${chart}${safe}<button class="btn sec" data-a="idea" data-v="s" data-p="${esc(s)}">Full stock details and verdict ›</button><div class="sub" style="font-size:11px;padding:0 4px">From Yahoo dividend history and company data. Check the company's announcement before you buy for a dividend.</div></div>`;
+};
+/* Invest tab entry */
+const _vInvest118 = VIEWS.invest;
+VIEWS.invest = function () {
+  const h = _vInvest118.apply(this, arguments), n = Object.keys(DIVD()).length, d = document.createElement('div'); d.innerHTML = h;
+  const best = d.querySelector('.wrap button[data-v="best"]'); if (!best) return h;
+  best.insertAdjacentHTML('beforebegin', linkRow('divs', 'coin', 'Dividend companies', n ? n + ' companies · yields, dates, income' : 'Steady payers, dates and income', null, 'go'));
+  return d.innerHTML;
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-a="divRem"]'); if (!el) return; e.stopPropagation(); S.divRemind = S.divRemind === false; save(); render(); toast(S.divRemind === false ? 'Dividend reminders off' : 'Dividend reminders on'); }, true);
+/* phone reminder 2 days before ex-date for stocks you own or watch */
+const _alertSpec118 = alertSpec;
+alertSpec = function () {
+  const s = _alertSpec118();
+  try { if (S.divRemind !== false) { const D = DIVD(), mine = new Set([...S.holdings.filter(h => h.cls === 'Stocks' && calcHolding(h).active).map(h => h.sym || h.short), ...(S.watch || []).map(w => w.sym).filter(Boolean)]);
+    for (const sym of mine) { const d = D[sym]; if (!d || !d.next || d.next[0] < todayIso) continue; const rd = addD(d.next[0], -2);
+      s.dates.push({id: 'dv:' + sym + ':' + d.next[0], d: rd < todayIso ? todayIso : rd, title: dName(sym) + ': dividend ex-date ' + fdShort(d.next[0]), body: `Own the share by ${fdShort(prevWorkday(d.next[0]))} to get ${d.next[1] ? '₹' + d.next[1] : 'the dividend'} a share.`, open: 'idea:' + sym}); } } } catch (e) { }
+  return s;
 };
 
 autoSnapshot();
