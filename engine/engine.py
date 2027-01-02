@@ -1570,7 +1570,8 @@ def build_divs(stocks, tickers, F, ev, bulk):
         last = pts[-1]
         out[s] = {'y': round(y, 2), 'ttm': round(ttm, 2), 'dps': dps, 'paid': paid, 'g': rnd(g, 1), 'cut': cut,
                   'pr': rnd(pr * 100 if pr is not None else None, 0), 'de': rnd(de, 2), 'sc': round(min(100, sc)),
-                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'psu': s in PSU, 'n': len(pts)}
+                  'last': [str(last[0]), round(last[1], 2)], 'next': nxt, 'psu': s in PSU, 'n': len(pts),
+                  'mo': [[d.month, round(v, 2)] for d, v in pts if d > TODAY - dt.timedelta(days=365)]}
     STATUS['dividends'] = f'{len(out)} dividend payers'
     return out
 
