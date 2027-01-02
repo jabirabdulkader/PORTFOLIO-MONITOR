@@ -1507,6 +1507,7 @@ def nse_bulk_dividends(nse):
     try:
         a, b = TODAY.strftime('%d-%m-%Y'), (TODAY + dt.timedelta(days=45)).strftime('%d-%m-%Y')
         j = nse.j(f'corporates-corporateActions?index=equities&from_date={a}&to_date={b}')
+        log('NSE bulk answer:', type(j).__name__, len(j) if hasattr(j, '__len__') else '', str(j)[:160])
         for m in (j if isinstance(j, list) else []):
             sub = (m.get('subject') or '')
             if 'divid' not in sub.lower():
@@ -1535,6 +1536,7 @@ def bse_bulk_dividends(stocks):
                                  'scripcode': '', 'segment': '0', 'strSearch': 'S'},
                          headers={**UA, 'Accept': 'application/json', 'Referer': 'https://www.bseindia.com/', 'Origin': 'https://www.bseindia.com'},
                          timeout=25)
+        log('BSE corporate actions:', r.status_code, len(r.text), r.text[:160].replace('\n', ' '))
         rows = r.json() if r.ok else []
         if isinstance(rows, dict):
             rows = rows.get('Table') or rows.get('data') or []
@@ -1561,6 +1563,28 @@ def bse_bulk_dividends(stocks):
     except Exception as e:
         log('BSE bulk dividends failed:', e)
     log('BSE bulk dividends:', len(out))
+    return out
+
+
+def yahoo_exdates(syms, tickers):
+    """Announced ex-dividend dates from each company's Yahoo calendar."""
+    out = {}
+
+    def one(s):
+        try:
+            c = yf.Ticker(tickers[s]).calendar or {}
+            xd = c.get('Ex-Dividend Date')
+            if hasattr(xd, 'year') and xd >= TODAY:
+                return s, str(xd)
+        except Exception:
+            pass
+        return s, None
+
+    with ThreadPoolExecutor(8) as ex:
+        for s, d in ex.map(one, [s for s in syms if s in tickers]):
+            if d:
+                out[s] = [[d, None, 'Yahoo calendar']]
+    log('Yahoo ex-dates:', len(out))
     return out
 
 
@@ -1775,6 +1799,10 @@ def main():
         bulk = nse_bulk_dividends(nse)
         for s2, L2 in bse_bulk_dividends(stocks).items():
             bulk.setdefault(s2, []).extend(L2)
+        payers = [s2 for s2 in stocks if tickers.get(s2) in DIVS and DIVS[tickers[s2]].index[-1].date() > TODAY - dt.timedelta(days=400)]
+        for s2, L2 in yahoo_exdates(payers, tickers).items():
+            if s2 not in bulk:
+                bulk[s2] = L2
         divs = build_divs(stocks, tickers, F, ev, bulk)
     except Exception as e:
         log('dividends failed:', e)
